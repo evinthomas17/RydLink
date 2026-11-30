@@ -1,79 +1,105 @@
 # RydLink – Intelligent Group Ride Coordination and Safety System
 
-## Master Project Documentation
+## Project Structure
 
-This repository contains the complete technical documentation for **RydLink**, a mobile application designed for people travelling together in separate vehicles. The documentation serves as the primary reference throughout the entire development process — frontend, backend, database, APIs, real-time communication, and intelligent functionalities.
+```
+RydLink/
+├── backend/              # Django REST API + Django Channels backend
+│   ├── config/           # Django project settings, URLs, ASGI, WSGI
+│   ├── apps/             # Django applications (auth, rides, participants, etc.)
+│   ├── management/       # Custom Django management commands
+│   ├── requirements.txt  # Python production dependencies
+│   ├── requirements-dev.txt  # Python development dependencies
+│   ├── manage.py         # Django management entry point
+│   └── .env.example      # Backend environment variable template
+├── frontend/             # React Native (Expo) mobile application
+│   ├── src/              # Application source code
+│   ├── package.json      # Node.js dependencies
+│   ├── app.json          # Expo configuration
+│   ├── .env.example      # Frontend environment variable template
+│   └── README.md         # Frontend-specific documentation
+├── docs/                 # Project documentation (Sections 01-20 + technical docs)
+├── config/               # Project-level configuration
+├── .gitignore            # Git ignore rules
+├── README.md             # This file
+└── LICENSE               # Project license
+```
 
-## Documentation Structure
+## Technology Stack
 
-| Document | Description |
-|----------|-------------|
-| `docs/section-01-project-overview.md` | Section 1: Project Overview |
-| `docs/section-02-requirement-analysis.md` | Section 2: Requirement Analysis |
-| `docs/section-03-user-roles-permissions.md` | Section 3: User Roles and Permissions |
-| `docs/section-04-system-modules.md` | Section 4: Detailed System Modules (1–13) |
-| `docs/section-05-system-workflow.md` | Section 5: Complete System Workflow |
-| `docs/section-06-system-architecture.md` | Section 6: System Architecture |
-| `docs/section-07-technology-stack.md` | Section 7: Complete Technology Stack and Dependencies |
-| `docs/section-08-database-design.md` | Section 8: Complete Database Design |
-| `docs/section-09-rest-api-documentation.md` | Section 9: Complete REST API Documentation |
-| `docs/section-10-websocket-realtime.md` | Section 10: WebSocket and Real-Time Communication |
-| `docs/section-11-gps-map-routing.md` | Section 11: GPS, Map and Routing Design |
-| `docs/section-12-intelligent-algorithms.md` | Section 12: Intelligent Monitoring and Recommendation Algorithms |
-| `docs/section-13-ui-ux-design.md` | Section 13: UI/UX Design Specification |
-| `docs/section-14-security-privacy.md` | Section 14: Security and Privacy |
-| `docs/section-15-error-handling.md` | Section 15: Error Handling and Special Scenarios |
-| `docs/section-16-testing-strategy.md` | Section 16: Testing Strategy |
-| `docs/section-17-deployment-plan.md` | Section 17: Development and Deployment Plan |
-| `docs/section-18-future-enhancements.md` | Section 18: Future Enhancements and Limitations |
-| `docs/section-19-design-decisions.md` | Section 19: System-Wide Design Decisions |
-| `docs/section-20-readiness-checklist.md` | Section 20: Development Readiness Checklist |
-| `docs/database-design-document.md` | Separate Detailed Database Design Document (DDD) |
-| `docs/feature-classification.md` | Already Included and Not Yet Included Features |
+**Frontend:** React Native (Expo SDK 50), JavaScript, React Navigation 6.x, Axios, MapLibre React Native, Expo Location, Expo Task Manager, Expo Notifications
 
-## Recommended Implementation Sequence
+**Backend:** Python 3.12, Django 4.2 LTS, Django REST Framework 3.15, Django Channels 4.3, Daphne 4.2, Simple JWT 5.5, psycopg 3.3, requests
 
-1. Project and environment setup
-2. Authentication and profile management
-3. Ride creation and group management
-4. In-app invitation management
-5. Ride lobby and participant management
-6. Live GPS tracking
-7. Map visualization
-8. Route management
-9. Intelligent monitoring
-10. Meeting point recommendations
-11. Ride event management
-12. Emergency and breakdown management
-13. Push notifications
-14. Network connectivity and recovery
-15. Ride completion and history
-16. Testing and deployment
+**Database:** PostgreSQL 18 + PostGIS 3.7 (Docker)
 
-## Technology Stack Summary
+**Cache:** Redis 8 (Docker)
 
-- **Frontend:** React Native (JavaScript), Expo SDK, MapLibre React Native, React Navigation, Axios
-- **Backend:** Python 3.11/3.12, Django 4.2 LTS, Django REST Framework, Django Channels, Daphne, Simple JWT
-- **Database:** PostgreSQL 14/15 + PostGIS 3.x
-- **Real-time:** Redis (channel layer), WebSocket
-- **Maps/Routing:** OpenStreetMap, OSRM, Overpass API, Nominatim (optional)
-- **Notifications:** Expo Notifications, Firebase Cloud Messaging (FCM)
+**External Services:** OSRM (routing), Overpass API (POI), OpenStreetMap (tiles), Nominatim (geocoding, optional), Expo Notifications + FCM (push)
 
-## Confirmed Design Decisions
+## Development Setup
 
-| Decision | Value |
-|----------|-------|
-| Python version | 3.11 or 3.12 (LTS) |
-| React Native | Expo development build (custom dev client) |
-| Local DB/cache | Native install (PostgreSQL + PostGIS + Redis) |
-| Map tiles (prod) | Self-hosted or paid provider (MapTiler/Mapbox) |
-| OSRM | Self-hosted for prod; demo server OK for prototype |
-| Target platforms | Android first, iOS later |
-| Expo/FCM | Prototype-only push; EAS + FCM for production |
-| **Separation detection thresholds** | 500m primary / 1000m high; 60s/30s confirmation; ≤30m GPS accuracy |
+### Prerequisites
+- Python 3.11 or 3.12 (Django 4.2 LTS compatibility)
+- Node.js 20/22 LTS (React Native/Expo)
+- JDK 17
+- Android Studio + Android SDK
+- Docker Desktop
+- Git
 
-## Before You Begin
+### Backend Setup
+```bash
+# Create virtual environment
+python -m venv venv
+venv\Scripts\Activate.ps1  # Windows
 
-Review **Section 20: Development Readiness Checklist** and verify all 23 items before starting Module 1 (Authentication) implementation.
+# Install dependencies
+pip install -r backend/requirements.txt
 
-The **Database Design Document** must be finalized before backend model implementation begins.
+# Configure environment
+cp backend/.env.example backend/.env
+# Edit backend/.env with your database credentials
+
+# Run migrations
+cd backend
+python manage.py migrate
+
+# Start development server (Daphne for WebSocket support)
+daphne -p 8000 config.asgi:application
+```
+
+### Frontend Setup
+```bash
+cd frontend
+npm install
+npx expo start
+```
+
+### External Services (Docker)
+PostgreSQL + PostGIS and Redis are already running via Docker:
+- PostgreSQL: localhost:5433, database: rydlink_db
+- Redis: 127.0.0.1:6379
+
+## Implementation Roadmap
+
+1. Environment setup (this phase)
+2. Module 1: Authentication and Profile Management
+3. Module 2: Ride Creation and Group Management
+4. Module 3: In-App Ride Invitation Management
+5. Module 4: Ride Lobby and Participant Management
+6. Module 5: Live GPS Tracking and Map Visualization
+7. Module 6: Route Management and Navigation
+8. Module 7: Intelligent Ride Monitoring and Alert Management
+9. Module 8: Intelligent Regrouping and Meeting Point Recommendation
+10. Module 9: Ride Event and Stop Management
+11. Module 10: Emergency and Breakdown Management
+12. Module 11: Push Notification Management
+13. Module 12: Network Connectivity and Location Recovery
+14. Module 13: Ride Completion and History Management
+
+## Important Notes
+
+- Do not implement application modules during the setup phase.
+- Never hardcode database passwords in source code; use .env files.
+- Python 3.15 is NOT compatible with Django 4.2; use Python 3.11 or 3.12.
+- Background location tracking requires Expo development build (not Expo Go).

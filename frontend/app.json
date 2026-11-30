@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "RydLink",
+    "slug": "rydlink-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./src/assets/images/RydLink-icon-padded.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "RydLink would like to access your location to coordinate group rides",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "RydLink would like to access your location even when the app is in the background"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/images/RydLink-icon-padded.png",
+        "backgroundColor": "#000000"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "DETECT_SCREEN_CAPTURE"
+      ],
+      "package": "com.rydlink.app",
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    
+    "web": {
+      "favicon": "./src/assets/images/RydLink-icon-padded.png"
+    },
+    "plugins": [
+      "expo-location",
+      "expo-task-manager",
+      "expo-notifications",
+      "@maplibre/maplibre-react-native"
+    ]
+  }
+}

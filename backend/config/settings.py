@@ -1,0 +1,145 @@
+"""
+Django settings for RydLink backend.
+Generated for development environment setup.
+"""
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-secret-key-change-in-production")
+DEBUG = os.getenv("DEBUG", "True") == "True"
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.gis",
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "channels",
+    "apps.accounts",
+    "apps.rides",
+    "apps.participants",
+    "apps.invitations",
+    "apps.alerts",
+    "apps.routes",
+    "apps.monitoring",
+    "apps.events",
+    "apps.emergencies",
+    "apps.notifications",
+    "apps.history",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.contrib.gis.db.backends.postgis",
+        "NAME": os.getenv("DB_NAME", "rydlink_db"),
+        "USER": os.getenv("DB_USER", "postgres"),
+        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+        "PORT": os.getenv("DB_PORT", "5433"),
+    }
+}
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": (
+        "rest_framework.permissions.IsAuthenticated",
+    ),
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+}
+
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(os.getenv("JWT_ACCESS_TOKEN_LIFETIME", "900"))),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=int(os.getenv("JWT_REFRESH_TOKEN_LIFETIME", "7"))),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [(os.getenv("REDIS_HOST", "127.0.0.1"), int(os.getenv("REDIS_PORT", "6379")))],
+        },
+    },
+}
+
+# Separation detection thresholds (configurable via environment)
+SEPARATION_CONFIG = {
+    "NORMAL_DISTANCE_M": float(os.getenv("NORMAL_DISTANCE_M", "300")),
+    "MONITORING_DISTANCE_M": float(os.getenv("MONITORING_DISTANCE_M", "500")),
+    "SEPARATION_WARNING_DISTANCE_M": float(os.getenv("SEPARATION_WARNING_DISTANCE_M", "500")),
+    "SEPARATION_WARNING_CONFIRMATION_S": int(os.getenv("SEPARATION_WARNING_CONFIRMATION_S", "60")),
+    "HIGH_SEPARATION_DISTANCE_M": float(os.getenv("HIGH_SEPARATION_DISTANCE_M", "1000")),
+    "HIGH_SEPARATION_CONFIRMATION_S": int(os.getenv("HIGH_SEPARATION_CONFIRMATION_S", "30")),
+    "REGENERATING_DISTANCE_M": float(os.getenv("REGENERATING_DISTANCE_M", "300")),
+    "REGENERATING_CONFIRMATION_S": int(os.getenv("REGENERATING_CONFIRMATION_S", "30")),
+    "GPS_ACCURACY_THRESHOLD_M": float(os.getenv("GPS_ACCURACY_THRESHOLD_M", "30")),
+    "LOCATION_FRESHNESS_MINUTES": int(os.getenv("LOCATION_FRESHNESS_MINUTES", "2")),
+    "MONITORING_INTERVAL_S": int(os.getenv("MONITORING_INTERVAL_S", "30")),
+}
+
+# External service URLs
+OSRM_BASE_URL = os.getenv("OSRM_BASE_URL", "http://localhost:5000")
+OVERPASS_BASE_URL = os.getenv("OVERPASS_BASE_URL", "https://overpass-api.de/api/interpreter")
+
+WS_BASE_URL = os.getenv("WS_BASE_URL", "ws://localhost:8000/ws")
