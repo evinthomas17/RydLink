@@ -9,17 +9,19 @@ try:
 except ModuleNotFoundError:
     spectacular_views = None
 
+try:
+    scalar_view = import_module("django_scalar.views").scalar_viewer
+except ModuleNotFoundError:
+    scalar_view = None
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("config.api_urls")),
 ]
 
 if spectacular_views is not None:
-    urlpatterns += [
-        path("api/schema/", spectacular_views.SpectacularAPIView.as_view(), name="schema"),
-        path(
-            "scalar/",
-            spectacular_views.SpectacularScalarView.as_view(url_name="schema"),
-            name="scalar",
-        ),
-    ]
+    urlpatterns.append(
+        path("api/schema/", spectacular_views.SpectacularAPIView.as_view(), name="schema")
+    )
+    if scalar_view is not None:
+        urlpatterns.append(path("scalar/", scalar_view, name="scalar"))

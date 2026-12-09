@@ -36,8 +36,10 @@ INSTALLED_APPS = [
 
     "rest_framework",
     "rest_framework_simplejwt",
-     "rest_framework_simplejwt.token_blacklist",
+    "rest_framework_simplejwt.token_blacklist",
     "channels",
+    "drf_spectacular",
+    "django_scalar",
     
     "apps.accounts",
     "apps.rides",
@@ -130,6 +132,7 @@ REST_FRAMEWORK = {
         "anon": "100/day",
         "user": "1000/day",
     },
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
 from datetime import timedelta
