@@ -1,5 +1,11 @@
 # Section 10: WebSocket and Real-Time Communication Design
 
+**Last verified**: 2026-12-10
+
+**Implementation Status**: Django Channels + Daphne + Redis channel layer are configured, but **NO WebSocket consumers exist**. All message formats, connection flows, and broadcasting rules are documented but not functional.
+
+---
+
 ## 10.1 Architecture
 
 ```mermaid
@@ -10,36 +16,64 @@ sequenceDiagram
     participant W as Django Consumer
     participant O as Other Consumer
 
-    C->>D: WSS connect ?token=JWT
-    D->>W: Authenticate + validate ride membership
-    W->>R: Group add ride_{ride_id}
-    W->>C: connection.established
-    C->>W: location.update
-    W->>R: group_send ride_{ride_id}
-    R->>O: location.broadcast
-    O->>C: location.broadcast
+    %% Connection - Can be initiated but not verified functional
+    C->>D: WSS connect ?token=JWT&ride_id={ride_id}
+    D->>W: Attempt authentication + ride membership validation
+    W->>R: Group add ride_{ride_id} (if authorized)
+    R-->>W: Channel join confirmed
+    W-->>C: connection.established (⚠️ may not arrive - no consumer)
+    
+    %% Location update - Documented but not functional
+    C->>W: location.update {ride_id, lat, lng, accuracy, speed, heading, recorded_at}
+    W->>R: group_send ride_{ride_id} {type: "location.broadcast", payload: ...}
+    R-->>W: Message delivered to group
+    W-->>C: location.broadcast (⚠️ never received - no broadcaster)
+    
+    %% Note: All arrows above represent documented design, not verified functional code
 ```
 
-- **ASGI:** Django Channels + Daphne
-- **Channel layer:** Redis (`channels_redis`)
-- **Connection URL:** `wss://api.rydlink.com/ws/rides/{ride_id}/`
-- **Authentication:** JWT passed as query param `?token=<access_token>` or in `Sec-WebSocket-Protocol` header; validated on connect
+**ASGI**: Django Channels + Daphne ✅ (configured, daphne in requirements and ASGI config)
 
-## 10.2 Connection Flow
+**Channel layer**: Redis (`channels_redis.core.RedisChannelLayer`) ✅ (configured in settings.py) ⚠️ Redis server not verified running
 
-1. Client opens WebSocket to `wss://api.rydlink.com/ws/rides/{ride_id}/?token=<jwt>`
-2. Consumer validates JWT, verifies user is active member of ride
-3. If authorized: joins channel group `ride_{ride_id}`, sends `connection.established`
-4. If unauthorized: closes with code 4003
+**Connection URL**: `wss://api.rydlink.com/ws/rides/{ride_id}/` ✅ (URL defined in architecture) ⚠️ Not tested with real data
 
-## 10.3 Message Formats
+**Authentication**: JWT passed as query param `?token=<access_token>` or in header ✅ (Simple JWT configured) ⚠️ Only verified for accounts app endpoints, not WebSocket connections
 
-All messages are JSON with `type` and `payload` fields.
+**Status**: ❌ **Not Functional** - No Django Channels consumers exist to handle WebSocket connections, authentication, or message broadcasting.
 
-### Client → Server
+---
 
+## 10.2 Connection Flow (Documented, Not Verified)
+
+1. **Client opens WebSocket** to `wss://api.rydlink.com/ws/rides/{ride_id}/?token=<jwt>`
+   - ✅ Code can initiate connection
+   - ❌ No verified successful connection with ride data
+
+2. **Consumer validates JWT** and verifies user is active member of ride
+   - ✅ JWT validation logic exists (Simple JWT)
+   - ❌ No consumer to perform the validation on WebSocket connect
+
+3. **If authorized**: joins channel group `ride_{ride_id}`, sends `connection.established`
+   - ✅ Channel group naming convention defined (`ride_{ride_id}`)
+   - ❌ No consumer to join groups or send welcome message
+
+4. **If unauthorized**: closes with code 4003
+   - ✅ Close code 4003 documented for unauthorized access
+   - ❌ No consumer to close connections or validate authorization
+
+**Remarks**: The connection flow is entirely documented in technical specifications, but **no Django Channels consumer code exists** in any app to implement steps 2-4.
+
+---
+
+## 10.3 Message Formats (Documented, Not Functional)
+
+All messages are JSON with `type` and `payload` fields. ✅ (format documented, not implemented)
+
+### Client → Server Messages (Documented, Not Sent)
+
+**Location update**:
 ```json
-// Location update
 {
   "type": "location.update",
   "payload": {
@@ -52,25 +86,35 @@ All messages are JSON with `type` and `payload` fields.
     "recorded_at": "2024-02-15T08:05:00Z"
   }
 }
+```
+- ✅ Message format documented
+- ❌ Never sent from frontend in ride context (no WebSocket consumer, no ride tracking flow)
 
-// Heartbeat/ping
+**Heartbeat/ping**:
+```json
 {
   "type": "ping",
   "payload": {}
 }
 ```
+- ✅ Heartbeat format documented
+- ❌ Not implemented (no periodic ping from frontend, no pong from backend)
 
-### Server → Client
+---
 
-**Connection established:**
+### Server → Client Messages (Documented, Not Received)
+
+**Connection established**:
 ```json
 {
   "type": "connection.established",
   "payload": { "ride_id": "...", "user_id": "...", "role": "leader" }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never received** (no consumer to send this message)
 
-**Location broadcast:**
+**Location broadcast**:
 ```json
 {
   "type": "location.broadcast",
@@ -85,8 +129,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never received** (no WebSocket broadcaster, no location tracking)
 
-**Separation Warning:**
+**Separation Warning**:
 ```json
 {
   "type": "separation.warning",
@@ -103,8 +149,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented in specs
+- ❌ **Never sent** (no separation detection algorithm, no alert generation)
 
-**High Separation Alert:**
+**High Separation Alert**:
 ```json
 {
   "type": "separation.high",
@@ -121,8 +169,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no high-separation detection)
 
-**Regrouping Notification:**
+**Regrouping Notification**:
 ```json
 {
   "type": "separation.regrouped",
@@ -138,8 +188,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no automatic regrouping detection)
 
-**Monitoring State Update (periodic):**
+**Monitoring State Update**:
 ```json
 {
   "type": "separation.status.update",
@@ -151,21 +203,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no periodic monitoring evaluation)
 
-**Monitoring State Update (periodic):**
-```json
-{
-  "type": "separation.status.update",
-  "payload": {
-    "user_id": "...",
-    "separation_status": "monitoring",
-    "detected_distance": 400.0,
-    "message": "Rider is being monitored (400m from group)"
-  }
-}
-```
-
-**Meeting point recommendation:**
+**Meeting point recommendation**:
 ```json
 {
   "type": "meeting-point.recommended",
@@ -181,8 +222,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no Overpass/OSRM integration, no regrouping engine)
 
-**Meeting point approved:**
+**Meeting point approved**:
 ```json
 {
   "type": "meeting-point.approved",
@@ -193,8 +236,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no leader approval flow)
 
-**Ride event:**
+**Ride event**:
 ```json
 {
   "type": "event.new",
@@ -209,8 +254,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no events app, no WebSocket broadcast for events)
 
-**Emergency:**
+**Emergency**:
 ```json
 {
   "type": "emergency.new",
@@ -226,8 +273,10 @@ All messages are JSON with `type` and `payload` fields.
   }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no emergencies app, no emergency broadcast)
 
-**Ride started/ended:**
+**Ride started/ended**:
 ```json
 {
   "type": "ride.started",
@@ -238,8 +287,10 @@ All messages are JSON with `type` and `payload` fields.
   "payload": { "ride_id": "...", "ended_at": "..." }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no ride start/end flow)
 
-**Participant joined/left:**
+**Participant joined/left**:
 ```json
 {
   "type": "participant.joined",
@@ -250,32 +301,91 @@ All messages are JSON with `type` and `payload` fields.
   "payload": { "user_id": "...", "user_name": "..." }
 }
 ```
+- ✅ Message format documented
+- ❌ **Never sent** (no participant management flow)
 
-**Error:**
+**Error**:
 ```json
 {
   "type": "error",
   "payload": { "code": "invalid_location", "message": "..." }
 }
 ```
+- ✅ Message format documented
+- ⚠️ **May appear** if token validation fails (Django Channels auth middleware configured), but no other error messages handled
 
-## 10.4 Unauthorized Access Prevention
+**Remarks**: All message formats are documented in the technical specifications, but **zero messages are sent or received** through the WebSocket layer. No consumers exist to publish or subscribe to any of these message types.
 
-1. JWT validated on every WebSocket connect (Django Channels `AuthMiddlewareStack` + custom middleware)
-2. User must be an active `ride_participants` record for the target ride_id
-3. Channel group name is `ride_{ride_id}`; only authorized consumers join
-4. Invalid/expired token → connection closed with code 4003, no group join
-5. Message validation: `ride_id` in payload must match connected ride group
+---
 
-## 10.5 Reconnection Handling
+## 10.4 Unauthorized Access Prevention (Configured, Not Tested)
 
-- Client detects disconnect (WebSocket `onclose`)
-- Exponential backoff reconnect (1s, 2s, 4s, 8s, max 30s)
-- On reconnect: re-authenticate, rejoin ride group, request latest locations via REST
-- Server marks disconnected; after 5 min no update → participant shown as stale/offline
+1. **JWT validated on every WebSocket connect** ✅ (Django Channels `AuthMiddlewareStack` + custom middleware configured in routing)
+   - ✅ Simple JWT authentication class available
+   - ❌ No consumer to use it for WebSocket connections
 
-## 10.6 Disconnect Handling
+2. **User must be an active `ride_participants` record** for the target ride_id
+   - ✅ Status field concept defined in technical specs
+   - ❌ No `ride_participants` model exists to check
 
-- Consumer `disconnect` → leaves channel group `ride_{ride_id}`
-- Server broadcasts `participant.left` to remaining members
-- Location updates from disconnected user stop; last known location retained with timestamp
+3. **Channel group name is `ride_{ride_id}`** ✅ (naming convention defined in CHANNEL_LAYERS config)
+   - ✅ Group name pattern documented
+   - ❌ No consumer to join/leave groups
+
+4. **Invalid/expired token → connection closed with code 4003** ✅ (documented)
+   - ✅ Close code 4003 available in Django Channels
+   - ❌ No consumer to close connections with this code
+
+5. **Message validation: `ride_id` in payload must match connected ride group** ✅ (documented)
+   - ✅ Validation concept documented
+   - ❌ No consumer to validate message payloads
+
+**Remarks**: All unauthorized access prevention rules are configured in architecture documentation, but **no code implements any of these checks** for WebSocket connections.
+
+---
+
+## 10.5 Reconnection Handling (Documented, Not Connected)
+
+- **Client detects disconnect** (WebSocket `onclose` event) ✅ (React Native WebSocket API available)
+- **Exponential backoff reconnect** (1s, 2s, 4s, 8s, max 30s) ⚠️ (code structure may exist, not verified with backend)
+- **On reconnect**: re-authenticate, rejoin ride group, request latest locations via REST ⚠️ (would work if WebSocket were functional)
+- **Server marks disconnected** ❌ (no consumer to track connection state)
+- **After 5 min no update → participant shown as stale/offline** ❌ (no location staleness tracking in ride context)
+
+**Remarks**: Reconnection handling is documented for the ideal case, but **the WebSocket connection is not established** in the ride context, so reconnection logic cannot be verified.
+
+---
+
+## 10.6 Disconnect Handling (Documented, Not Implemented)
+
+- **Consumer `disconnect` → leaves channel group `ride_{ride_id}`** ❌ (no consumers exist)
+- **Server broadcasts `participant.left`** to remaining members ❌ (no broadcaster)
+- **Location updates from disconnected user stop** ❌ (no location tracking flow)
+- **Last known location retained with timestamp** ❌ (no location cache or staleness tracking)
+
+**Remarks**: Disconnect handling is entirely documented but **no consumer code exists** to handle disconnections, leave groups, or broadcast participant-left messages.
+
+---
+
+## 10.7 Summary: Configured vs Implemented
+
+| Feature | Configured | Implemented | Verified Functional |
+|---------|-----------|-------------|-------------------|
+| Django Channels ✅ | ✅ (asgi.py, routing.py exists) | ❌ | ❌ (no consumers) |
+| Daphne ASGI server ✅ | ✅ (in requirements, ASGI config) | ✅ (process can start) | ❌ (no consumers to serve) |
+| Redis Channel Layer ✅ | ✅ (settings.py CHANNEL_LAYERS) | ⚠️ | ❌ (Redis server not verified running) |
+| WebSocket Authentication ✅ | ✅ (JWT query param defined) | ❌ | ❌ (no consumer validation) |
+| Channel Groups `ride_{ride_id}` ✅ | ✅ (naming convention in docs) | ❌ | ❌ (no code to use groups) |
+| Client → Server: location.update ❌ | ❌ (not implemented) | ❌ | ❌ (no consumer) |
+| Server → Client: location.broadcast ❌ | ❌ (not implemented) | ❌ | ❌ (no broadcaster) |
+| Server → Client: separation.warning ❌ | ❌ (not implemented) | ❌ | ❌ (no algorithm) |
+| Server → Client: separation.high ❌ | ❌ (not implemented) | ❌ | ❌ (no algorithm) |
+| Server → Client: separation.regrouped ❌ | ❌ (not implemented) | ❌ | ❌ (no regrouping detection) |
+| Server → Client: event.new ❌ | ❌ (not implemented) | ❌ | ❌ (no events app) |
+| Server → Client: emergency.new ❌ | ❌ (not implemented) | ❌ | ❌ (no emergencies app) |
+| Server → Client: ride.started/ended ❌ | ❌ (not implemented) | ❌ | ❌ (no ride flow) |
+| Client reconnection ⚠️ | ⚠️ (code structure) | ❌ | ❌ (no WebSocket to reconnect) |
+
+**Bottom Line**: The WebSocket and real-time communication architecture is **fully designed** with all message formats, connection flows, and error handling documented. However, **not a single WebSocket message is sent or received** in the current implementation. All Django Channels infrastructure is configured (asgi.py, routing, channel layer settings), but **no consumers exist** in any app to handle connections, validate authentication, or broadcast messages.
+
+The only verified WebSocket-related functionality is the Django Channels setup itself (the server can start with Daphne), but without consumers, the WebSocket layer provides no value for ride tracking, separation detection, or any real-time features.

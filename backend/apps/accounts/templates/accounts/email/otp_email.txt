@@ -1,0 +1,14 @@
+{% autoescape off %}
+Hello {{ user.get_full_name|default:user.email }},
+
+You recently created an account with RydLink. Your email verification code is:
+
+{{ otp }}
+
+This code will expire in {{ expiry_minutes }} minutes.
+
+If you did not request this code, please ignore this email.
+
+Thank you,
+The RydLink Team
+{% endautoescape %}

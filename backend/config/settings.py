@@ -14,6 +14,17 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-secret-key-change-in-production
 DEBUG = os.getenv("DEBUG", "True") == "True"
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
+# GDAL library path for Django's PostGIS backend (Windows)
+GDAL_LIBRARY_PATH = os.getenv(
+    "GDAL_LIBRARY_PATH",
+    r"C:\Program Files\PostgreSQL\18\bin\libgdal-39.dll",
+)
+# GEOS library path for Django's PostGIS backend (Windows)
+GEOS_LIBRARY_PATH = os.getenv(
+    "GEOS_LIBRARY_PATH",
+    r"C:\Program Files\PostgreSQL\18\bin\libgeos_c.dll",
+)
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -22,9 +33,12 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+
     "rest_framework",
     "rest_framework_simplejwt",
+     "rest_framework_simplejwt.token_blacklist",
     "channels",
+    
     "apps.accounts",
     "apps.rides",
     "apps.participants",
@@ -75,7 +89,7 @@ DATABASES = {
         "USER": os.getenv("DB_USER", "postgres"),
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-        "PORT": os.getenv("DB_PORT", "5433"),
+        "PORT": os.getenv("DB_PORT", "5432"),
     }
 }
 
@@ -103,6 +117,19 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "register": "10/hour",
+        "login": "5/hour",
+        "otp_verify": "20/hour",
+        "otp_resend": "5/hour",
+        "password_reset": "5/hour",
+        "anon": "100/day",
+        "user": "1000/day",
+    },
 }
 
 from datetime import timedelta
@@ -143,3 +170,15 @@ OSRM_BASE_URL = os.getenv("OSRM_BASE_URL", "http://localhost:5000")
 OVERPASS_BASE_URL = os.getenv("OVERPASS_BASE_URL", "https://overpass-api.de/api/interpreter")
 
 WS_BASE_URL = os.getenv("WS_BASE_URL", "ws://localhost:8000/ws")
+
+# Email configuration
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False") == "True"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False") == "True"
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@rydlink.com")
+
+AUTH_USER_MODEL = "accounts.User"

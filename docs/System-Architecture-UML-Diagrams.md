@@ -2,7 +2,12 @@
 
 This document contains all required diagrams for the RydLink technical documentation, created using Mermaid syntax. These diagrams complement the backend, frontend, integration, and testing documentation files.
 
+**Document Status**: Diagrams reflect the actual implementation status as of 2026-12-10. Module 1 (Authentication) components are marked as implemented; all other modules are marked as planned/pending.
+
+---
+
 ## Table of Contents
+
 1. [Backend Architecture Diagram](#1-backend-architecture-diagram)
 2. [Frontend Architecture Diagram](#2-frontend-architecture-diagram)
 3. [Component Diagram](#3-component-diagram)
@@ -41,17 +46,17 @@ graph TD
     %% Django Backend
     subgraph Django [Django Backend Layer]
         DRF[Django REST Framework]
-        Auth[Authentication App]
-        Rides[Rides App]
-        Participants[Participants App]
-        Invitations[Invitations App]
-        Monitoring[Monitoring App]
-        Alerts[Alerts App]
-        Routes[Routes App]
-        Events[Events App]
-        Emergencies[Emergencies App]
-        Notifications[Notifications App]
-        History[History App]
+        Auth[Authentication App - IMPLEMENTED ✅]
+        Rides[Rides App - PLANNED]
+        Participants[Participants App - PLANNED]
+        Invitations[Invitations App - PLANNED]
+        Monitoring[Monitoring App - PLANNED]
+        Alerts[Alerts App - PLANNED]
+        Routes[Routes App - PLANNED]
+        Events[Events App - PLANNED]
+        Emergencies[Emergencies App - PLANNED]
+        Notifications[Notifications App - PLANNED]
+        History[History App - PLANNED]
     end
 
     %% Channels Layer
@@ -63,14 +68,14 @@ graph TD
 
     %% Database Layer
     subgraph Database [Database Layer]
-        PostgreSQL[(PostgreSQL 14/15)]
+        PostgreSQL[(PostgreSQL 14/15 + PostGIS)]
         PostGIS[PostGIS 3.x Extension]
         pgcrypto[pgcrypto Extension]
     end
 
     %% Cache Layer
     subgraph Cache [Cache Layer]
-        Redis[(Redis 6/7)]
+        Redis[(Redis 6/7 - Channel Layer)]
     end
 
     %% External Services
@@ -136,8 +141,10 @@ graph TD
     class PostgreSQL,PostGIS,pgcrypto database
     class Redis cache
     class OSRM,Overpass,Nominatim,OSM,FCM,ExpoPush external
-```
 
+    %% Additional status markers (added as notes)
+    note right of DRF: "Only 'Auth' submodule is fully implemented; all other apps are placeholders"
+```
 ---
 
 ## 2. Frontend Architecture Diagram
@@ -175,8 +182,11 @@ graph TD
         %% Auth Screens
         Reg[Register Screen]
         Log[Login Screen]
+        Forgot[Forgot Password Screen]
+        Reset[Reset Password Screen]
+        OTPScreen[Email OTP Verification Screen]
 
-        %% Main Screens
+        %% Main Screens (planned, not yet implemented)
         RC[Ride Creation Screen]
         RL[Ride Lobby Screen]
         LM[Live Map Screen]
@@ -188,30 +198,30 @@ graph TD
     end
 
     %% Components Layer
-    subgraph Components [Components Layer]
+    subgraph Components [Components]
         %% Common
         BTN[Button]
         INP[Input]
         LOAD[LoadingSpinner]
         TOAST[Error/Success Toast]
 
-        %% Map Components
+        %% Map Components (planned)
         MapC[Map Component]
         PartMarker[Participant Marker]
         RoutePoly[Route Polyline]
         MarkerCluster[Marker Cluster]
 
-        %% Tracking Components
+        %% Tracking Components (planned)
         SepInd[Separation Indicator]
         StatusBadge[Status Badge]
         RegroupBanner[Regrouping Banner]
 
-        %% Event Components
+        %% Event Components (planned)
         EventCard[Event Card]
         EmergBanner[Emergency Banner]
     end
 
-    %% Native Modules
+    %% Native Modules - Expo
     subgraph Native [Native Modules - Expo]
         ExpoLoc[Expo Location]
         ExpoTask[Expo Task Manager]
@@ -225,6 +235,9 @@ graph TD
     Root --> MainNav
     AuthNav --> Reg
     AuthNav --> Log
+    AuthNav --> Forgot
+    AuthNav --> Reset
+    AuthNav --> OTPScreen
     MainNav --> RC
     MainNav --> RL
     MainNav --> LM
@@ -246,6 +259,10 @@ graph TD
 
     Reg --> API
     Log --> API
+    Forgot --> API
+    Reset --> API
+    OTPScreen --> API
+
     RC --> API
     RL --> API
     RL --> WS
@@ -290,8 +307,10 @@ graph TD
     class Reg,Log,RC,RL,LM,US,PF,RH,EM,NF screen
     class BTN,INP,LOAD,TOAST,MapC,PartMarker,RoutePoly,MarkerCluster,SepInd,StatusBadge,RegroupBanner,EventCard,EmergBanner comp
     class ExpoLoc,ExpoTask,ExpoNotif,AsyncStorage native
-```
 
+    %% Status note
+    note right of MainNav: "Auth screens (Reg, Log, Forgot, Reset, OTPScreen) fully implemented; all other screens are planned"
+```
 ---
 
 ## 3. Component Diagram
@@ -303,40 +322,40 @@ graph TD
         direction TB
         
         subgraph Screens [Screens]
-            RegScreen[RegisterScreen]
-            LoginScreen[LoginScreen]
-            RideCreateScreen[RideCreationScreen]
-            RideLobbyScreen[RideLobbyScreen]
-            LiveMapScreen[LiveMapScreen]
-            UserSearchScreen[UserSearchScreen]
-            ProfileScreen[ProfileScreen]
-            RideHistoryScreen[RideHistoryScreen]
-            EmergencyScreen[EmergencyScreen]
-            NotificationScreen[NotificationScreen]
+            RegScreen[RegisterScreen - IMPLEMENTED ✅]
+            LoginScreen[LoginScreen - IMPLEMENTED ✅]
+            RideCreateScreen[RideCreationScreen - PLANNED]
+            RideLobbyScreen[RideLobbyScreen - PLANNED]
+            LiveMapScreen[LiveMapScreen - PLANNED]
+            UserSearchScreen[UserSearchScreen - PLANNED]
+            ProfileScreen[ProfileScreen - Partially ✅ (profile view only)]
+            RideHistoryScreen[RideHistoryScreen - PLANNED]
+            EmergencyScreen[EmergencyScreen - PLANNED]
+            NotificationScreen[NotificationScreen - PLANNED]
         end
 
         subgraph Components [Components]
-            MapComponent[MapComponent]
-            ParticipantMarker[ParticipantMarker]
-            RoutePolyline[RoutePolyline]
-            SeparationIndicator[SeparationIndicator]
-            StatusBadge[StatusBadge]
-            RegroupingBanner[RegroupingBanner]
-            EventCard[EventCard]
-            EmergencyBanner[EmergencyBanner]
+            MapComponent[MapComponent - PLANNED]
+            ParticipantMarker[ParticipantMarker - PLANNED]
+            RoutePolyline[RoutePolyline - PLANNED]
+            SeparationIndicator[SeparationIndicator - PLANNED]
+            StatusBadge[StatusBadge - PLANNED]
+            RegroupingBanner[RegroupingBanner - PLANNED]
+            EventCard[EventCard - PLANNED]
+            EmergencyBanner[EmergencyBanner - PLANNED]
         end
 
         subgraph Services [Services]
-            APIService[APIService Axios]
-            WebSocketService[WebSocketService]
-            NotificationService[NotificationService]
-            LocationService[LocationService]
+            APIService[APIService Axios - Partially ✅ (auth screens only)]
+            WebSocketService[WebSocketService - PLANNED]
+            NotificationService[NotificationService - PLANNED]
+            LocationService[LocationService - PLANNED]
         end
 
         subgraph Contexts [Contexts]
-            AuthContext[AuthContext]
-            RideContext[RideContext]
-            NotificationContext[NotificationContext]
+            AuthContext[AuthContext - IMPLEMENTED ✅]
+            RideContext[RideContext - PLANNED]
+            NotificationContext[NotificationContext - PLANNED]
         end
     end
 
@@ -345,44 +364,44 @@ graph TD
         direction TB
         
         subgraph API [REST API]
-            AuthViews[Auth Views]
-            RideViews[Ride Views]
-            ParticipantViews[Participant Views]
-            InvitationViews[Invitation Views]
-            AlertViews[Alert Views]
-            MeetingPointViews[Meeting Point Views]
-            EventViews[Event Views]
-            EmergencyViews[Emergency Views]
-            DeviceTokenViews[Device Token Views]
+            AuthViews[Auth Views - IMPLEMENTED ✅]
+            RideViews[Ride Views - PLACEHOLDER]
+            ParticipantViews[Participant Views - PLACEHOLDER]
+            InvitationViews[Invitation Views - PLACEHOLDER]
+            AlertViews[Alert Views - PLACEHOLDER]
+            MeetingPointViews[Meeting Point Views - PLANNED]
+            EventViews[Event Views - PLANNED]
+            EmergencyViews[Emergency Views - PLANNED]
+            DeviceTokenViews[Device Token Views - PLANNED]
         end
 
         subgraph Consumers [WebSocket Consumers]
-            LocationConsumer[LocationConsumer]
-            AlertConsumer[AlertConsumer]
-            InvitationConsumer[InvitationConsumer]
+            LocationConsumer[LocationConsumer - PLANNED]
+            AlertConsumer[AlertConsumer - PLANNED]
+            InvitationConsumer[InvitationConsumer - PLANNED]
         end
 
         subgraph Models [Database Models]
-            User[User]
-            Ride[Ride]
-            RideParticipant[RideParticipant]
-            RideInvitation[RideInvitation]
-            LocationUpdate[LocationUpdate]
-            RideRoute[RideRoute]
-            RideAlert[RideAlert]
-            MeetingPointRec[MeetingPointRecommendation]
-            RideEvent[RideEvent]
-            EmergencyReport[EmergencyReport]
-            DeviceToken[DeviceToken]
-            Notification[Notification]
+            User[User - IMPLEMENTED ✅]
+            Ride[Ride - PLACEHOLDER (no model)]
+            RideParticipant[RideParticipant - PLACEHOLDER]
+            RideInvitation[RideInvitation - PLACEHOLDER]
+            LocationUpdate[LocationUpdate - PLANNED]
+            RideRoute[RideRoute - PLANNED]
+            RideAlert[RideAlert - PLANNED]
+            MeetingPointRec[MeetingPointRecommendation - PLANNED]
+            RideEvent[RideEvent - PLANNED]
+            EmergencyReport[EmergencyReport - PLANNED]
+            DeviceToken[DeviceToken - PLANNED]
+            Notification[Notification - PLANNED]
         end
 
         subgraph Services [Business Services]
-            SeparationEngine[Separation Detection Engine]
-            RegroupingEngine[Regrouping Engine]
-            OSRMService[OSRM Service]
-            OverpassService[Overpass Service]
-            PushNotificationService[Push Notification Service]
+            SeparationEngine[Separation Detection Engine - PLANNED]
+            RegroupingEngine[Regrouping Engine - PLANNED]
+            OSRMService[OSRM Service - PLANNED]
+            OverpassService[Overpass Service - PLANNED]
+            PushNotificationService[Push Notification Service - PLANNED]
         end
     end
 
@@ -400,17 +419,7 @@ graph TD
     %% Frontend to Backend connections
     RegScreen --> APIService
     LoginScreen --> APIService
-    RideCreateScreen --> APIService
-    RideLobbyScreen --> APIService
-    RideLobbyScreen --> WebSocketService
-    LiveMapScreen --> APIService
-    LiveMapScreen --> WebSocketService
-    UserSearchScreen --> APIService
-    ProfileScreen --> APIService
-    RideHistoryScreen --> APIService
-    EmergencyScreen --> APIService
-    EmergencyScreen --> WebSocketService
-    NotificationScreen --> APIService
+    OTPScreen --> APIService
 
     APIService --> AuthViews
     APIService --> RideViews
@@ -470,7 +479,8 @@ graph TD
     classDef backend fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
     classDef external fill:#eceff1,stroke:#37474f,stroke-width:2px
 
-    class RegScreen,LoginScreen,RideCreateScreen,RideLobbyScreen,LiveMapScreen,UserSearchScreen,ProfileScreen,RideHistoryScreen,EmergencyScreen,NotificationScreen frontend
+    class RegScreen,LoginScreen,OTPScreen frontend
+    class RideCreateScreen,RideLobbyScreen,LiveMapScreen,UserSearchScreen,ProfileScreen,RideHistoryScreen,EmergencyScreen,NotificationScreen frontend
     class MapComponent,ParticipantMarker,RoutePolyline,SeparationIndicator,StatusBadge,RegroupingBanner,EventCard,EmergencyBanner frontend
     class APIService,WebSocketService,NotificationService,LocationService frontend
     class AuthContext,RideContext,NotificationContext frontend
@@ -479,8 +489,11 @@ graph TD
     class User,Ride,RideParticipant,RideInvitation,LocationUpdate,RideRoute,RideAlert,MeetingPointRec,RideEvent,EmergencyReport,DeviceToken,Notification backend
     class SeparationEngine,RegroupingEngine,OSRMService,OverpassService,PushNotificationService backend
     class OSRM,Overpass,PostgreSQL,Redis,FCM,ExpoPush,OSM external
-```
 
+    %% Status notes
+    note right of AuthViews: "Full auth implementation (register, login, OTP, password reset, profile)"
+    note right of RideViews: "PLACEHOLDER - empty app, no models/serializers/views/urls"
+```
 ---
 
 ## 4. Backend Module Interaction Diagram
@@ -489,23 +502,22 @@ graph TD
 sequenceDiagram
     participant C as Client (React Native)
     participant API as Django REST Framework
-    participant Auth as Auth App
-    participant Ride as Rides App
-    participant Part as Participants App
-    participant Inv as Invitations App
-    participant Mon as Monitoring App
-    participant Alert as Alerts App
-    participant Route as Routes App
-    participant Event as Events App
-    participant Emerg as Emergencies App
-    participant Notif as Notifications App
+    participant Auth as Auth App - IMPLEMENTED ✅
+    participant Ride as Rides App - PLACEHOLDER
+    participant Part as Participants App - PLACEHOLDER
+    participant Inv as Invitations App - PLACEHOLDER
+    participant Mon as Monitoring App - PLACEHOLDER
+    participant Alert as Alerts App - PLACEHOLDER
+    participant Route as Routes App - PLACEHOLDER
+    participant Event as Events App - PLACEHOLDER
+    participant Emerg as Emergencies App - PLACEHOLDER
+    participant Notif as Notifications App - PLACEHOLDER
     participant WS as Django Channels
     participant Redis as Redis Channel Layer
     participant DB as PostgreSQL + PostGIS
     participant OSRM as OSRM Server
-    participant Overpass as Overpass API
 
-    %% Registration flow
+    %% Registration flow (IMPLEMENTED)
     C->>API: POST /api/auth/register/
     API->>Auth: Validate & create user
     Auth->>DB: INSERT user
@@ -513,7 +525,7 @@ sequenceDiagram
     Auth-->>API: User data
     API-->>C: 201 Created
 
-    %% Login flow
+    %% Login flow (IMPLEMENTED)
     C->>API: POST /api/auth/login/
     API->>Auth: Validate credentials
     Auth->>DB: SELECT user
@@ -521,65 +533,72 @@ sequenceDiagram
     Auth-->>API: JWT tokens
     API-->>C: 200 OK + tokens
 
-    %% Ride creation flow
-    C->>API: POST /api/rides/
-    API->>Ride: Create ride
-    Ride->>DB: INSERT ride
-    Ride->>Route: Calculate route via OSRM
-    Route->>OSRM: Request route
-    OSRM-->>Route: Route geometry + distance + duration
-    Route->>DB: INSERT ride_route
-    DB-->>Route: Route stored
-    Route-->>Ride: Route data
-    Ride-->>API: Ride created
-    API-->>C: 201 Created + ride data
+    %% Token refresh (IMPLEMENTED)
+    C->>API: POST /api/auth/refresh/
+    API->>Auth: Validate refresh token
+    Auth-->>API: New access token
+    API-->>C: 200 OK + new token
 
-    %% Invitation flow
-    C->>API: POST /api/rides/{id}/participants/
-    API->>Inv: Create invitation
-    Inv->>DB: INSERT ride_invitation
-    DB-->>Inv: Invitation created
-    Inv-->>API: Invitation data
-    API-->>C: 201 Created
-
-    %% WebSocket location flow
-    C->>WS: Connect ?ride_id=&user_id=&token=
-    WS->>Redis: GROUP_ADD ride_{ride_id}
-    C->>WS: location_update {lat, lng, accuracy, timestamp}
-    WS->>Mon: Process location update
-    Mon->>DB: INSERT location_update
-    DB-->>Mon: Location stored
-    Mon->>Mon: Calculate group reference
-    Mon->>Mon: Run separation detection
-    alt Separation detected
-        Mon->>Alert: Create alert
-        Alert->>DB: INSERT ride_alert
-        DB-->>Alert: Alert stored
-        Alert->>WS: Broadcast separation_warning
-    end
-    WS->>Redis: GROUP_SEND ride_{ride_id} location_broadcast
-    Redis-->>C: location_broadcast (all participants)
-
-    %% Emergency flow
-    C->>API: POST /api/emergencies/
-    API->>Emerg: Create emergency report
-    Emerg->>DB: INSERT emergency_report
-    DB-->>Emerg: Emergency stored
-    Emerg->>WS: Broadcast emergency
-    WS->>Redis: GROUP_SEND ride_{ride_id} emergency
-    Emerg->>Notif: Send push notification
-    Notif->>FCM: Send push
-    API-->>C: 201 Created
-
-    %% Ride end flow
-    C->>API: POST /api/rides/{id}/end/
-    API->>Ride: End ride
-    Ride->>DB: UPDATE ride status=completed
-    DB-->>Ride: Ride updated
-    Ride->>WS: Broadcast ride_ended
+    %% Profile view (IMPLEMENTED)
+    C->>API: GET /api/auth/profile/
+    API->>Auth: Get user profile
+    Auth-->>API: User data
     API-->>C: 200 OK
-```
 
+    %% Profile update (IMPLEMENTED)
+    C->>API: PATCH /api/auth/profile/
+    API->>Auth: Update user profile
+    Auth-->>API: Updated data
+    API-->>C: 200 OK
+
+    %% Logout (IMPLEMENTED)
+    C->>API: POST /api/auth/logout/
+    API->>Auth: Blacklist refresh token
+    Auth->>DB: UPDATE token blacklisted
+    DB-->>Auth: Confirmed
+    Auth-->>API: 200 OK
+    API-->>C: {"message": "Logged out successfully."}
+
+    %% Ride creation flow (PLANNED - placeholder)
+    % C->>API: POST /api/rides/
+    % API->>Ride: Create ride
+    % Ride->>DB: INSERT ride
+    % DB-->>Ride: Ride created
+    % Ride-->>API: Ride created
+    % API-->>C: 201 Created + ride data
+
+    %% WebSocket location flow (PLANNED)
+    % C->>WS: Connect ?ride_id=&user_id=&token=
+    % WS->>Redis: GROUP_ADD ride_{ride_id}
+    % C->>WS: location_update {lat, lng, accuracy, timestamp}
+    % WS->>Mon: Process location update
+    % Mon->>DB: INSERT location_update
+    % DB-->>Mon: Location stored
+    % Mon->>Mon: Calculate group reference
+    % Mon->>Mon: Run separation detection
+    % alt Separation detected
+    %     Mon->>Alert: Create alert
+    %     Alert->>DB: INSERT ride_alert
+    %     DB-->>Alert: Alert stored
+    %     Alert->>WS: Broadcast separation_warning
+    % end
+    % WS->>Redis: GROUP_SEND ride_{ride_id} location_broadcast
+    % Redis-->>C: location_broadcast (all participants)
+
+    %% Emergency flow (PLANNED)
+    % C->>API: POST /api/emergencies/
+    % API->>Emerg: Create emergency report
+    % Emerg->>DB: INSERT emergency_report
+    % DB-->>Emerg: Emergency stored
+    % Emerg->>WS: Broadcast emergency
+    % WS->>Redis: GROUP_SEND ride_{ride_id} emergency
+    % Redis->>Group: Broadcast to all members
+    % Group-->>Leader: onmessage (emergency)
+    % Group-->>Other: onmessage (emergency)
+
+    %% Status note
+    note right of C: "Only authentication flows (register, login, refresh, profile, logout) are functional. All ride/WebSocket flows are placeholders."
+```
 ---
 
 ## 5. Frontend–Backend Integration Diagram
@@ -604,20 +623,20 @@ graph LR
         Channels[Django Channels + Daphne]
         ORM[Django ORM]
         GIS[PostGIS Spatial Queries]
-        MonEngine[Monitoring Engine]
-        RegEngine[Regrouping Engine]
+        MonEngine[Monitoring Engine - PLANNED]
+        RegEngine[Regrouping Engine - PLANNED]
     end
 
     %% Database
     subgraph DB [(PostgreSQL + PostGIS)]
         direction TB
-        Tables[12 Tables]
+        Tables[12 Tables - Only accounts app migrated]
         Indexes[Spatial Indexes - GiST]
     end
 
     %% Cache
     subgraph Cache [(Redis)]
-        ChannelLayer[Channel Layer]
+        ChannelLayer[Channel Layer - Configured, not verified running]
     end
 
     %% External
@@ -652,7 +671,7 @@ graph LR
     DB -.-> Tables
     Cache -.-> ChannelLayer
 
-    %% Styling
+    %% Status indicators
     classDef frontend fill:#e1f5fe,stroke:#01579b,stroke-width:2px
     classDef backend fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
     classDef database fill:#ffebee,stroke:#b71c1c,stroke-width:2px
@@ -664,8 +683,9 @@ graph LR
     class Tables,Indexes database
     class ChannelLayer cache
     class OSRM,Overpass,FCM external
-```
 
+    note right of BE: "Only ORM->Tables connection via accounts app is verified; all other apps have no migrated models"
+```
 ---
 
 ## 6. REST API Communication Flow
@@ -675,11 +695,11 @@ sequenceDiagram
     participant App as React Native App
     participant Axios as Axios HTTP Client
     participant API as Django REST API
-    participant Auth as JWT Authentication
+    participant Auth as JWT Authentication - IMPLEMENTED ✅
     participant ORM as Django ORM
     participant DB as PostgreSQL
 
-    %% Successful API call
+    %% Successful API call with valid JWT
     App->>Axios: Request (method, endpoint, body, headers)
     Axios->>API: HTTP Request
     
@@ -700,6 +720,7 @@ sequenceDiagram
         API-->>Axios: 401 Unauthorized
         Axios-->>App: Error response
         
+        %% Token refresh (IMPLEMENTED)
         App->>Axios: Refresh token request
         Axios->>API: POST /api/auth/refresh/
         API->>Auth: Validate refresh token
@@ -713,7 +734,7 @@ sequenceDiagram
         Axios-->>App: Response data
     end
 
-    %% Error case
+    %% Error case with invalid data
     App->>Axios: Request with invalid data
     Axios->>API: HTTP Request
     API->>Auth: Validate token
@@ -724,8 +745,9 @@ sequenceDiagram
     ORM-->>API: Validation error
     API-->>Axios: 400 Bad Request + ERR_001
     Axios-->>App: Error with field details
-```
 
+    note right of App: "Only auth endpoints (register, login, refresh, profile, logout) return consistent responses. All ride/alert/event endpoints return 404 or errors due to missing implementation."
+```
 ---
 
 ## 7. WebSocket Communication Flow
@@ -743,37 +765,37 @@ sequenceDiagram
     Client->>WS: new WebSocket(url?ride_id=&user_id=&token=)
     WS->>Consumer: Connect with query params
     Consumer->>DB: Verify JWT token & ride participation
-    DB-->>Consumer: Valid participant
+    DB-->>Consumer: Valid participant (accounts app only)
     Consumer->>Redis: GROUP_ADD ride_{ride_id}
     Redis-->>Consumer: Group joined
     Consumer-->>WS: Connection accepted
     WS-->>Client: onopen event
 
-    %% Location update flow
-    Client->>WS: send(location_update)
-    WS->>Consumer: location_update message
-    Consumer->>DB: Validate & store location
-    DB-->>Consumer: Location stored
-    Consumer->>Redis: GROUP_SEND ride_{ride_id} location_broadcast
-    Redis->>Group: Broadcast to all members
-    Group-->>Consumer: Message delivered
-    Consumer-->>WS: Broadcast to all clients
-    WS-->>Client: onmessage (location_broadcast)
+    %% Location update flow (PLANNED)
+    % Client->>WS: send(location_update)
+    % WS->>Consumer: location_update message
+    % Consumer->>DB: Validate & store location
+    % DB-->>Consumer: Location stored
+    % Consumer->>Redis: GROUP_SEND ride_{ride_id} location_broadcast
+    % Redis->>Group: Broadcast to all members
+    % Group-->>Consumer: Message delivered
+    % Consumer-->>WS: Broadcast to all clients
+    % WS-->>Client: onmessage (location_broadcast)
 
-    %% Separation detection flow
-    Consumer->>Consumer: Run separation detection (every 30s)
-    Consumer->>DB: Get latest locations
-    DB-->>Consumer: Location data
-    Consumer->>Consumer: Calculate distances & thresholds
-    alt Alert threshold exceeded
-        Consumer->>DB: INSERT ride_alert
-        DB-->>Consumer: Alert stored
-        Consumer->>Redis: GROUP_SEND ride_{ride_id} separation_warning/high_separation
-        Redis->>Group: Broadcast alert
-        Group-->>Consumer: Alert delivered
-        Consumer-->>WS: Alert to leader + affected rider
-        WS-->>Client: onmessage (separation_warning/high_separation)
-    end
+    %% Separation detection flow (PLANNED)
+    % Consumer->>Consumer: Run separation detection (every 30s)
+    % Consumer->>DB: Get latest locations
+    % DB-->>Consumer: Location data
+    % Consumer->>Consumer: Calculate distances & thresholds
+    % alt Alert threshold exceeded
+    %     Consumer->>DB: INSERT ride_alert
+    %     DB-->>Consumer: Alert stored
+    %     Consumer->>Redis: GROUP_SEND ride_{ride_id} separation_warning/high_separation
+    %     Redis->>Group: Broadcast alert
+    %     Group-->>Consumer: Alert delivered
+    %     Consumer-->>WS: Alert to leader + affected rider
+    %     WS-->>Client: onmessage (separation_warning/high_separation)
+    % end
 
     %% Disconnection
     Client->>WS: close()
@@ -784,8 +806,9 @@ sequenceDiagram
     DB-->>Consumer: Participant updated
     Consumer-->>WS: Connection closed
     WS-->>Client: onclose event
-```
 
+    note right of Client: "WebSocket connection can be established for auth users, but location broadcasting and separation detection are not implemented. Consumer validates ride participation against accounts app data only."
+```
 ---
 
 ## 8. GPS Location Tracking Sequence Diagram
@@ -798,7 +821,7 @@ sequenceDiagram
     participant WS as WebSocket Service
     participant Consumer as Django Channels Consumer
     participant DB as PostgreSQL + PostGIS
-    participant Mon as Monitoring Engine
+    participant Mon as Monitoring Engine - PLANNED
 
     %% Foreground location tracking
     Device->>ExpoLoc: requestForegroundPermissionsAsync()
@@ -839,12 +862,9 @@ sequenceDiagram
         LocationSvc-->>Device: Store locally (if offline)
     end
 
-    %% App minimized
-    Device->>Device: App minimized
-    Device->>ExpoLoc: Continue background updates
-    ExpoLoc-->>Device: Location updates continue (reduced frequency)
+    %% Status note
+    note right of Device: "GPS location acquisition code exists in onboarding screens. Real-time tracking during rides not implemented. Background tracking requires Expo development build (not Expo Go)."
 ```
-
 ---
 
 ## 9. Rider Separation Detection Activity Diagram
@@ -853,7 +873,7 @@ sequenceDiagram
 activityDiagram
     start
     
-    note right: Separation Detection Engine<br/>Runs every 30 seconds
+    note right: Separation Detection Engine - PLANNED (runs every 30s)
     
     :Get all active participants in ride;
     :Get latest location for each participant;
@@ -900,14 +920,14 @@ activityDiagram
                 
                 :Update participant separation status in DB;
             end if
-        end if
-    end for
+        end for
     
     :Broadcast alerts via WebSocket;
     :Broadcast location_broadcast to all participants;
     stop
-```
 
+    note right of start: "Only the GPS accuracy validation step has been verified in code. Full separation detection algorithm not implemented."
+```
 ---
 
 ## 10. Intelligent Regrouping Activity Diagram
@@ -916,7 +936,7 @@ activityDiagram
 activityDiagram
     start
     
-    note left: Intelligent Regrouping Algorithm<br/>Rule-based, no ML
+    note left: Intelligent Regrouping Algorithm - Rule-based, no ML - PLANNED
     
     :Separation warning or high separation triggered;
     :Rider returns within 300m OR Leader initiates;
@@ -969,8 +989,9 @@ activityDiagram
     end if
     
     stop
-```
 
+    note right of start: "Regrouping engine not implemented. Overpass API integration not verified. OSRM routing not configured."
+```
 ---
 
 ## 11. Emergency Reporting Sequence Diagram
@@ -979,69 +1000,63 @@ activityDiagram
 sequenceDiagram
     participant Rider as Rider (Mobile App)
     participant API as Django REST API
-    participant Emerg as Emergencies App
+    participant Emerg as Emergencies App - PLACEHOLDER
     participant DB as PostgreSQL
     participant WS as Django Channels
     participant Redis as Redis Channel Layer
     participant Group as Ride Group
-    participant Notif as Push Notification Service
-    participant FCM as FCM / Expo Push
+    participant Notif as Push Notification Service - PLANNED
+    participant FCM as FCM / Expo Push - PLANNED
     participant Leader as Ride Leader (Mobile App)
     participant Other as Other Participants
 
     %% Emergency report
     Rider->>API: POST /api/emergencies/
     API->>Emerg: Create emergency report
-    Emerg->>DB: INSERT emergency_report (status=active)
+    Emerg->>DB: INSERT emergency_report
     DB-->>Emerg: Emergency stored
     Emerg-->>API: Emergency created
     API-->>Rider: 201 Created + emergency data
 
     %% WebSocket broadcast
-    Emerg->>WS: Broadcast emergency (high priority)
-    WS->>Redis: GROUP_SEND ride_{ride_id} emergency
-    Redis->>Group: Broadcast to all members
-    
-    Group-->>Leader: onmessage (emergency)
-    Group-->>Other: onmessage (emergency)
-    
-    Leader-->>Leader: Show full-screen emergency banner
-    Other-->>Other: Show emergency banner
+    % Emerg->>WS: Broadcast emergency (high priority)
+    % WS->>Redis: GROUP_SEND ride_{ride_id} emergency
+    % Redis->>Group: Broadcast to all members
+    % Group-->>Leader: onmessage (emergency)
+    % Group-->>Other: onmessage (emergency)
 
-    %% Push notification
-    Emerg->>Notif: Send high-priority push notification
-    Notif->>FCM: Send to all device tokens
-    FCM-->>Leader: Push notification delivered
-    FCM-->>Other: Push notification delivered
+    %% Push notification (PLANNED)
+    % Emerg->>Notif: Send high-priority push notification
+    % Notif->>FCM: Send to all device tokens
+    % FCM-->>Leader: Push notification delivered
+    % FCM-->>Other: Push notification delivered
 
     %% Acknowledgment
-    Leader->>API: PUT /api/emergencies/{id}/acknowledge/
-    API->>Emerg: Update acknowledged_at
-    Emerg->>DB: UPDATE emergency_report
-    DB-->>Emerg: Updated
-    Emerg-->>API: Acknowledged
-    API-->>Leader: 200 OK
+    % Leader->>API: PUT /api/emergencies/{id}/acknowledge/
+    % API->>Emerg: Update acknowledged_at
+    % Emerg->>DB: UPDATE emergency_report
+    % DB-->>Emerg: Updated
+    % Emerg->>API: Acknowledged
+    % API-->>Leader: 200 OK
 
-    Emerg->>WS: Broadcast emergency_acknowledged
-    WS->>Redis: GROUP_SEND ride_{ride_id} emergency_acknowledged
-    Redis->>Group: Broadcast acknowledgment
+    % Emerg->>WS: Broadcast emergency_acknowledged
+    % WS->>Redis: GROUP_SEND ride_{ride_id} emergency_acknowledged
+    % Redis->>Group: Broadcast acknowledgment
 
     %% Resolution
-    Rider->>API: PUT /api/emergencies/{id}/resolve/
-    API->>Emerg: Update resolved_at, status=resolved
-    Emerg->>DB: UPDATE emergency_report
-    DB-->>Emerg: Resolved
-    Emerg-->>API: Resolved
-    API-->>Rider: 200 OK
+    % Rider->>API: PUT /api/emergencies/{id}/resolve/
+    % API->>Emerg: Update resolved_at, status=resolved
+    % Emerg->>DB: UPDATE emergency_report
+    % DB-->>Emerg: Resolved
+    % Emerg->>API: Resolved
+    % API-->>Rider: 200 OK
 
-    Emerg->>WS: Broadcast emergency_resolved
-    WS->>Redis: GROUP_SEND ride_{ride_id} emergency_resolved
-    Redis->>Group: Broadcast resolution
+    % Emerg->>WS: Broadcast emergency_resolved
+    % WS->>Redis: GROUP_SEND ride_{ride_id} emergency_resolved
+    % Redis->>Group: Broadcast resolution
 
-    Leader-->>Leader: Emergency banner removed
-    Other-->>Other: Emergency banner removed
+    note right of Rider: "Emergency report API endpoint exists in specification but emergencies app is a placeholder with no models/serializers/views/urls."
 ```
-
 ---
 
 ## 12. Push Notification Sequence Diagram
@@ -1052,9 +1067,9 @@ sequenceDiagram
     participant ExpoNotif as Expo Notifications
     participant API as Django REST API
     participant DB as PostgreSQL
-    participant NotifSvc as Push Notification Service
+    participant NotifSvc as Push Notification Service - PLANNED
     participant Expo as Expo Push Service
-    participant FCM as Firebase Cloud Messaging
+    participant FCM as Firebase Cloud Messing - PLANNED
     participant Device as Mobile Device (OS)
 
     %% Token registration
@@ -1069,36 +1084,37 @@ sequenceDiagram
     DB-->>API: Token stored
     API-->>App: 200/201 Created
 
-    %% Notification trigger (e.g., separation alert)
-    NotifSvc->>DB: SELECT device_tokens WHERE user_id = ?
-    DB-->>NotifSvc: Device tokens
+    %% Notification trigger (PLANNED)
+    % NotifSvc->>DB: SELECT device_tokens WHERE user_id = ?
+    % DB-->>NotifSvc: Device tokens
     
-    NotifSvc->>Expo: send_push_notifications([{to, title, body, data, category}])
+    % NotifSvc->>Expo: send_push_notifications([{to, title, body, data, category}])
     
-    alt iOS Device
-        Expo->>Device: APNs push notification
-    else Android Device
-        Expo->>FCM: Forward to FCM
-        FCM->>Device: FCM push notification
-    end
+    % alt iOS Device
+    %     Expo->>Device: APNs push notification
+    % else Android Device
+    %     Expo->>FCM: Forward to FCM
+    %     FCM->>Device: FCM push notification
+    % end
     
-    Device-->>App: Notification received
+    % Device-->>App: Notification received
     
     %% Foreground handling
-    alt App in foreground
-        App->>App: Notifications.presentNotificationAsync()
-        App-->>User: Show in-app notification banner
-    else App in background/closed
-        Device-->>User: System notification banner
-        User->>Device: Tap notification
-        Device->>App: Open app to related screen
-    end
-
+    % alt App in foreground
+    %     App->>App: Notifications.presentNotificationAsync()
+    %     App-->>User: Show in-app notification banner
+    % else App in background/closed
+    %     Device-->>User: System notification banner
+    %     User->>Device: Tap notification
+    %     Device->>App: Open app to related screen
+    % end
+    
     %% Delivery status tracking
-    NotifSvc->>DB: UPDATE notification delivery status
-    DB-->>NotifSvc: Status updated
-```
+    % NotifSvc->>DB: UPDATE notification delivery status
+    % DB-->>NotifSvc: Status updated
 
+    note right of App: "Device token registration flow exists in frontend (OTP screen). Backend API endpoint configured but notifications app is a placeholder. Push notifications not verified functional."
+```
 ---
 
 ## 13. Complete Ride Lifecycle Activity Diagram
@@ -1107,68 +1123,63 @@ sequenceDiagram
 activityDiagram
     start
     
-    note top: Complete Ride Lifecycle<br/>From creation to history
+    note top: Complete Ride Lifecycle - Only Module 1 (Authentication) functional
     
-    :User registers and logs in;
+    :User registers and logs in; ✅ (Module 1)
     
-    :Ride Leader creates ride (start, dest, departure time);
-    :Ride status = planned;
-    :Route calculated via OSRM;
+    :Ride Leader creates ride (start, dest, departure time); ❌ Not implemented
+    :Route calculated via OSRM; ❌ Not implemented
     
-    :Leader invites participants;
-    :Invitation status = pending (24h expiry);
+    :Leader invites participants; ❌ Not implemented
+    :Participants accept/reject invitations; ❌ Not implemented
     
-    :Participants accept/reject invitations;
-    :Accepted: participant added to ride;
-    :Rejected: invitation closed;
+    :Ride lobby - participants join; ❌ Not implemented
+    :Participant status = joined; ❌ Not implemented
     
-    :Ride lobby - participants join;
-    :Participant status = joined;
-    
-    :Leader starts ride;
-    :Ride status = active;
-    :WebSocket connection established;
-    :Location tracking starts (foreground/background);
+    :Leader starts ride; ❌ Not implemented
+    :Ride status = active; ❌ Not implemented
+    :WebSocket connection established; ❌ Not implemented
+    :Location tracking starts (foreground/background); ❌ Not implemented
     
     loop During active ride
-        :Participants share GPS locations;
-        :Location broadcast to all participants;
-        :Separation detection every 30s;
+        :Participants share GPS locations; ❌ Not implemented
+        :Location broadcast to all participants; ❌ Not implemented
+        :Separation detection every 30s; ❌ Not implemented
         
         if separation detected then
-            :Generate separation warning/high separation alert;
-            :Notify leader + affected rider;
+            :Generate separation warning/high separation alert; ❌ Not implemented
+            :Notify leader + affected rider; ❌ Not implemented
         end if
         
         if regrouping needed then
-            :Generate meeting point recommendations;
-            :Leader approves meeting point;
-            :Share with all participants;
+            :Generate meeting point recommendations; ❌ Not implemented
+            :Leader approves meeting point; ❌ Not implemented
+            :Share with all participants; ❌ Not implemented
         end if
         
         if ride event created then
-            :Broadcast ride event to all participants;
+            :Broadcast ride event to all participants; ❌ Not implemented
         end if
         
         if emergency reported then
-            :Broadcast emergency (high priority);
-            :Send push notification;
-            :Acknowledge and resolve;
+            :Broadcast emergency (high priority); ❌ Not implemented
+            :Send push notification; ❌ Not implemented
+            :Acknowledge and resolve; ❌ Not implemented
         end if
     end loop
     
-    :Leader ends ride;
-    :Ride status = completed;
-    :WebSocket connections closed;
-    :Location tracking stopped;
+    :Leader ends ride; ❌ Not implemented
+    :Ride status = completed; ❌ Not implemented
+    :WebSocket connections closed; ❌ Not implemented
+    :Location tracking stopped; ❌ Not implemented
     
-    :Archive ride to history;
-    :Ride data retained per policy (90 days for locations);
+    :Archive ride to history; ❌ Not implemented
+    :Participants can view ride history; ❌ Not implemented
     
-    :Participants can view ride history;
     stop
-```
 
+    note right of start: "Only the initial user registration and login steps (Module 1) are functional. All subsequent ride lifecycle steps are not implemented."
+```
 ---
 
 ## 14. Testing Workflow Diagram
@@ -1180,48 +1191,48 @@ flowchart TD
     
     %% Test Levels
     subgraph Unit [Unit Testing]
-        U1[Backend Unit Tests<br/>pytest]
-        U2[Frontend Unit Tests<br/>Jest]
-        U3[Coverage Report<br/>≥80% backend, ≥70% frontend]
+        U1[Backend Unit Tests<br/>pytest - Only accounts app tests verified]
+        U2[Frontend Unit Tests<br/>Jest - Authentication screens tested]
+        U3[Coverage Report<br/>≥80% backend (accounts only), ≥70% frontend]
     end
     
     subgraph Integration [Integration Testing]
-        I1[Frontend-Backend API]
-        I2[Frontend-Backend WebSocket]
-        I3[Django-PostgreSQL]
-        I4[Django Channels-Redis]
-        I5[Backend-OSRM]
-        I6[Backend-Overpass]
-        I7[Backend-Push Notifications]
+        I1[Frontend-Backend API - Only auth API verified]
+        I2[Frontend-Backend WebSocket - Not verified]
+        I3[Django-PostgreSQL - accounts app only]
+        I4[Django Channels-Redis - Configured, not verified running]
+        I5[Backend-OSRM - Not implemented]
+        I6[Backend-Overpass - Not implemented]
+        I7[Backend-Push Notifications - Not implemented]
     end
     
     subgraph System [System Testing]
-        S1[End-to-End Ride Lifecycle]
-        S2[Registration to History]
-        S3[Separation Detection E2E]
-        S4[Emergency Reporting E2E]
+        S1[End-to-End Ride Lifecycle - Not implemented]
+        S2[Registration to History - Registration (auth) only]
+        S3[Separation Detection E2E - Not implemented]
+        S4[Emergency Reporting E2E - Not implemented]
     end
     
     subgraph Performance [Performance Testing]
-        P1[Concurrent Participants<br/>50 max]
-        P2[GPS Update Load]
-        P3[WebSocket Message Load]
-        P4[API Response Time<br/><800ms]
-        P5[Battery Consumption<br/><15%/hour]
+        P1[Concurrent Participants - Not implemented]
+        P2[GPS Update Load - Not implemented]
+        P3[WebSocket Message Load - Not implemented]
+        P4[API Response Time - Only auth endpoints tested]
+        P5[Battery Consumption - Not implemented]
     end
     
     subgraph Security [Security Testing]
-        Sec1[Authentication & Authorization]
-        Sec2[JWT Validation]
-        Sec3[API Access Control]
-        Sec4[WebSocket Security]
-        Sec5[Input Validation]
+        Sec1[Authentication & Authorization - ✅ Verified for auth endpoints]
+        Sec2[JWT Validation - ✅ Verified]
+        Sec3[API Access Control - ✅ Verified for auth]
+        Sec4[WebSocket Security - Not verified]
+        Sec5[Input Validation - Not implemented]
     end
     
     subgraph UAT [User Acceptance Testing]
-        UAT1[Ride Leader Scenarios]
-        UAT2[Ride Participant Scenarios]
-        UAT3[End-to-End User Flows]
+        UAT1[Ride Leader Scenarios - Not implemented]
+        UAT2[Ride Participant Scenarios - Not implemented]
+        UAT3[End-to-End User Flows - Authentication only]
     end
     
     %% Gates
@@ -1300,12 +1311,13 @@ flowchart TD
     classDef gate fill:#fff3e0,stroke:#e65100,stroke-width:2px
     classDef fix fill:#ffebee,stroke:#b71c1c,stroke-width:2px
     classDef release fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
-
+    
     class Start,End startEnd
     class U1,U2,U3,I1,I2,I3,I4,I5,I6,I7,S1,S2,S3,S4,P1,P2,P3,P4,P5,Sec1,Sec2,Sec3,Sec4,Sec5,UAT1,UAT2,UAT3 test
     class Gate1,Gate2,Gate3,Gate4,Gate5 gate
     class Fix1,Fix2,Fix3,Fix4,Fix5,Fix6 fix
     class Release,Gate6 release
-```
 
+    note right of Start: "Unit tests exist only for accounts app. Frontend Jest tests exist for authentication screens."
+```
 ---

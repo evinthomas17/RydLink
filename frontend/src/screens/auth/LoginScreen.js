@@ -200,8 +200,8 @@ export default function LoginScreen({ navigation, onLogin }) {
         throw new Error('invalid');
       }
 
-      // Successfully logged in - keep user on Login screen
-      // (Module 2 dashboard not yet implemented; animation skipped)
+      // Navigate to success screen temporarily until Module 2 is implemented
+      navigation.navigate('Success');
       setLoading(false);
     } catch (e) {
       setAuthError(

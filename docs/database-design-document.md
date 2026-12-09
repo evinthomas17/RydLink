@@ -1,437 +1,139 @@
-# Detailed Database Design Document (DDD)
+# RydLink - Database Design Document
 
-**Project:** RydLink – Intelligent Group Ride Coordination and Safety System  
-**Database:** PostgreSQL 14/15 + PostGIS 3.x  
-**ORM:** Django
-
----
-
-## DDD-1: Complete Entity Relationship Diagram (Mermaid)
-
-```mermaid
-erDiagram
-    users ||--o{ ride_participants : participates
-    users ||--o{ ride_invitations_sent : sends
-    users ||--o{ ride_invitations_received : receives
-    users ||--o{ location_updates : sends
-    users ||--o{ ride_alerts : triggers
-    users ||--o{ ride_events : creates
-    users ||--o{ emergency_reports : reports
-    users ||--o{ device_tokens : owns
-    users ||--o{ notifications : receives
-
-    rides ||--o{ ride_participants : contains
-    rides ||--o{ ride_invitations : has
-    rides ||--o{ location_updates : tracks
-    rides ||--o{ ride_routes : defines
-    rides ||--o{ ride_alerts : generates
-    rides ||--o{ meeting_point_recommendations : recommends
-    rides ||--o{ ride_events : logs
-    rides ||--o{ emergency_reports : records
-    rides ||--o{ notifications : generates
-
-    ride_invitations }o--|| users : inviter
-    ride_invitations }o--|| users : invitee
-
-    ride_alerts ||--o{ meeting_point_recommendations : triggers
-```
+## Document Status
+**Last verified**: 2026-12-10  
+**Implementation Status**: Only the `accounts` app database tables exist and have been migrated. All other apps are placeholders with no models or migrations.
 
 ---
 
-## DDD-2: Complete Table Specifications
+## 1. Overview
 
-| # | Table | Purpose | Row Estimate (Active) |
-|---|-------|---------|----------------------|
-| 1 | `users` | User accounts | 10K–1M |
-| 2 | `rides` | Ride definitions | 1K–100K |
-| 3 | `ride_participants` | Ride membership (role per ride) | 10K–5M |
-| 4 | `ride_invitations` | Invitation lifecycle | 5K–500K |
-| 5 | `location_updates` | GPS points (PostGIS geography) | High volume, pruned |
-| 6 | `ride_routes` | Route polylines (PostGIS geometry) | 1 per ride |
-| 7 | `ride_alerts` | Monitoring alerts | 1K–1M |
-| 8 | `meeting_point_recommendations` | Regrouping candidates | 1K–500K |
-| 9 | `ride_events` | Fuel/food/rest/breakdown events | 5K–1M |
-| 10 | `emergency_reports` | Emergency/breakdown reports | Low volume |
-| 11 | `device_tokens` | Push notification tokens | 1 per device per user |
-| 12 | `notifications` | Notification history (optional) | 10K–5M |
+The RydLink database consists of **15+ tables** designed to support the complete feature set of the intelligent group ride coordination system. However, only the **accounts app tables** have been actually created through Django migrations. All other table definitions exist as specifications but have not been implemented.
 
----
+### 1.1 Database Engine
+- **PostgreSQL** 14/15 with **PostGIS** 3.x extension
+- **pgcrypto** extension for UUID primary keys and password hashing
+- **GiST spatial indexes** for geographic queries
 
-## DDD-3: Field-by-Field Data Dictionary
-
-### Table: users
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | Primary key |
-| email | VARCHAR(255) | No | — | UNIQUE | User email |
-| password_hash | VARCHAR(255) | No | — | — | bcrypt/Argon2 hash |
-| phone | VARCHAR(20) | Yes | — | — | E.164 format |
-| first_name | VARCHAR(100) | Yes | — | — | |
-| last_name | VARCHAR(100) | Yes | — | — | |
-| profile_picture_url | TEXT | Yes | — | — | |
-| emergency_contact_name | VARCHAR(100) | Yes | — | — | |
-| emergency_contact_phone | VARCHAR(20) | Yes | — | — | |
-| is_active | BOOLEAN | No | TRUE | — | Account active |
-| email_verified | BOOLEAN | No | FALSE | — | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| updated_at | TIMESTAMPTZ | No | now() | — | |
-
-**Indexes:** `users_email_idx` (UNIQUE), `users_created_at_idx`
-
-### Table: rides
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | Primary key |
-| name | VARCHAR(200) | No | — | — | Ride name |
-| leader_id | UUID | No | — | FK → users.id | Ride leader |
-| start_lat | DOUBLE PRECISION | No | — | CHECK -90 to 90 | Start latitude |
-| start_lng | DOUBLE PRECISION | No | — | CHECK -180 to 180 | Start longitude |
-| start_address | VARCHAR(500) | Yes | — | — | Start address |
-| dest_lat | DOUBLE PRECISION | No | — | CHECK -90 to 90 | Destination latitude |
-| dest_lng | DOUBLE PRECISION | No | — | CHECK -180 to 180 | Destination longitude |
-| dest_address | VARCHAR(500) | Yes | — | — | Destination address |
-| departure_time | TIMESTAMPTZ | Yes | — | — | Planned departure |
-| status | VARCHAR(20) | No | 'planned' | CHECK planned/active/completed/cancelled | Ride status |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| started_at | TIMESTAMPTZ | Yes | — | — | |
-| ended_at | TIMESTAMPTZ | Yes | — | — | |
-
-**Indexes:** `rides_leader_id_idx`, `rides_status_idx`, `rides_created_at_idx`
-
-**Foreign Key:** `rides_leader_id_fkey` → users(id) ON DELETE PROTECT
-
-**Cascading:** ON DELETE CASCADE to ride_participants, ride_invitations, ride_routes, ride_alerts, meeting_point_recommendations, ride_events, emergency_reports
-
-### Table: ride_participants
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| user_id | UUID | No | — | FK → users.id | |
-| role | VARCHAR(20) | No | 'participant' | CHECK leader/participant | Ride-specific role |
-| status | VARCHAR(20) | No | 'joined' | CHECK joined/left | Participation status |
-| joined_at | TIMESTAMPTZ | No | now() | — | |
-| left_at | TIMESTAMPTZ | Yes | — | — | |
-| is_active | BOOLEAN | No | TRUE | — | Currently in ride |
-
-**Indexes:** `rp_ride_id_idx`, `rp_user_id_idx`, `rp_ride_user_unique_idx` (UNIQUE on ride_id + user_id)
-
-**Foreign Keys:** ON DELETE CASCADE both
-
-### Table: ride_invitations
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| inviter_id | UUID | No | — | FK → users.id | Leader who sent |
-| invitee_id | UUID | No | — | FK → users.id | User invited |
-| token | UUID | No | gen_random_uuid() | UNIQUE | Single-use token |
-| status | VARCHAR(20) | No | 'pending' | CHECK pending/accepted/rejected/expired | |
-| expires_at | TIMESTAMPTZ | No | — | — | 24h from creation |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| responded_at | TIMESTAMPTZ | Yes | — | — | |
-
-**Indexes:** `ri_token_idx` (UNIQUE), `ri_ride_id_idx`, `ri_invitee_id_idx`, `ri_expires_at_idx`
-
-**Foreign Keys:** ON DELETE CASCADE
-
-### Table: location_updates
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| user_id | UUID | No | — | FK → users.id | |
-| location | geography(Point,4326) | No | — | — | PostGIS point |
-| accuracy | DOUBLE PRECISION | Yes | — | meters | GPS accuracy |
-| speed | DOUBLE PRECISION | Yes | — | m/s | |
-| heading | DOUBLE PRECISION | Yes | — | degrees | |
-| recorded_at | TIMESTAMPTZ | No | — | — | Device timestamp |
-| server_received_at | TIMESTAMPTZ | No | now() | — | |
-
-**Indexes:** `lu_ride_user_time_idx` (ride_id, user_id, recorded_at DESC), `lu_location_gist` (GIST on location)
-
-**Retention:** Latest location per user per ride kept; older records purged per retention policy
-
-### Table: ride_routes
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | UNIQUE, FK → rides.id | One route per ride |
-| geometry | geometry(LineString,4326) | No | — | — | Route polyline |
-| distance_m | DOUBLE PRECISION | No | — | meters | |
-| duration_s | INTEGER | No | — | seconds | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-
-**Indexes:** `rr_geometry_gist` (GIST on geometry)
-
-**Foreign Key:** ON DELETE CASCADE
-
-### Table: ride_alerts
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| user_id | UUID | Yes | — | FK → users.id | Participant involved |
-| type | VARCHAR(20) | No | — | CHECK separation/deviation/stationary | |
-| message | TEXT | Yes | — | — | Alert message |
-| location_lat | DOUBLE PRECISION | Yes | — | — | Alert location |
-| location_lng | DOUBLE PRECISION | Yes | — | — | |
-| status | VARCHAR(20) | No | 'active' | CHECK active/resolved | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| resolved_at | TIMESTAMPTZ | Yes | — | — | |
-| resolved_by | UUID | Yes | — | FK → users.id | |
-
-**Indexes:** `ra_ride_id_idx`, `ra_status_idx`, `ra_type_idx`
-
-**Foreign Keys:** ON DELETE CASCADE
-
-### Table: meeting_point_recommendations
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| alert_id | UUID | Yes | — | FK → ride_alerts.id | Source alert |
-| name | VARCHAR(200) | No | — | — | POI name |
-| type | VARCHAR(50) | No | — | — | fuel/restaurant/parking |
-| lat | DOUBLE PRECISION | No | — | CHECK -90 to 90 | |
-| lng | DOUBLE PRECISION | No | — | CHECK -180 to 180 | |
-| address | VARCHAR(500) | Yes | — | — | |
-| rank_score | DOUBLE PRECISION | No | — | — | Ranking score |
-| max_eta_s | INTEGER | No | — | — | Worst-case ETA seconds |
-| status | VARCHAR(20) | No | 'pending' | CHECK pending/approved/rejected/expired | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| expires_at | TIMESTAMPTZ | No | — | — | |
-| approved_by | UUID | Yes | — | FK → users.id | Leader |
-| approved_at | TIMESTAMPTZ | Yes | — | — | |
-
-**Indexes:** `mpr_ride_id_idx`, `mpr_status_idx`, `mpr_expires_at_idx`
-
-**Foreign Keys:** ON DELETE CASCADE
-
-### Table: ride_events
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| user_id | UUID | No | — | FK → users.id | Creator |
-| type | VARCHAR(30) | No | — | CHECK fuel/food/rest/breakdown/other | |
-| location_lat | DOUBLE PRECISION | No | — | — | |
-| location_lng | DOUBLE PRECISION | No | — | — | |
-| address | VARCHAR(500) | Yes | — | — | |
-| note | TEXT | Yes | — | — | |
-| planned_time | TIMESTAMPTZ | Yes | — | — | |
-| status | VARCHAR(20) | No | 'planned' | CHECK planned/completed/cancelled | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| completed_at | TIMESTAMPTZ | Yes | — | — | |
-
-**Indexes:** `re_ride_id_idx`, `re_type_idx`, `re_status_idx`
-
-**Foreign Keys:** ON DELETE CASCADE
-
-### Table: emergency_reports
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| ride_id | UUID | No | — | FK → rides.id | |
-| user_id | UUID | No | — | FK → users.id | Reporter |
-| type | VARCHAR(20) | No | — | CHECK breakdown/emergency | |
-| severity | VARCHAR(10) | No | 'high' | CHECK low/medium/high/critical | |
-| description | TEXT | Yes | — | — | |
-| location_lat | DOUBLE PRECISION | No | — | — | |
-| location_lng | DOUBLE PRECISION | No | — | — | |
-| status | VARCHAR(20) | No | 'active' | CHECK active/acknowledged/resolved/false_alarm | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| acknowledged_at | TIMESTAMPTZ | Yes | — | — | |
-| resolved_at | TIMESTAMPTZ | Yes | — | — | |
-| resolved_by | UUID | Yes | — | FK → users.id | |
-
-**Indexes:** `er_ride_id_idx`, `er_status_idx`, `er_severity_idx`
-
-**Foreign Keys:** ON DELETE CASCADE
-
-### Table: device_tokens
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| user_id | UUID | No | — | FK → users.id | |
-| token | TEXT | No | UNIQUE | — | FCM/Expo token |
-| platform | VARCHAR(10) | No | — | CHECK ios/android | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-| last_used_at | TIMESTAMPTZ | Yes | — | — | |
-
-**Indexes:** `dt_user_id_idx`, `dt_token_idx` (UNIQUE)
-
-**Foreign Key:** ON DELETE CASCADE
-
-### Table: notifications (optional — notification history)
-
-| Column | Type | Nullable | Default | Constraint | Description |
-|--------|------|----------|---------|------------|-------------|
-| id | UUID | No | gen_random_uuid() | PK | |
-| user_id | UUID | No | — | FK → users.id | |
-| ride_id | UUID | Yes | — | FK → rides.id | |
-| type | VARCHAR(30) | No | — | — | |
-| title | VARCHAR(200) | No | — | — | |
-| body | TEXT | No | — | — | |
-| data | JSONB | Yes | — | — | Extra payload |
-| read_at | TIMESTAMPTZ | Yes | — | — | |
-| created_at | TIMESTAMPTZ | No | now() | — | |
-
-**Indexes:** `n_user_id_idx`, `n_created_at_idx`
+### 1.2 Current Implementation Status
+| Status | Count |
+|--------|-------|
+| ✅ Implemented (migrated) | 3 tables (accounts_user, accounts_emailotp, accounts_passwordresettoken) |
+| ❌ Planned, not migrated | 12+ tables (all other apps) |
+| ✅ Configured in settings | Database engine, extensions, connections |
 
 ---
 
-## DDD-4: Primary Keys
+## 2. Entity Relationship Summary
 
-All tables use `UUID` primary key with `gen_random_uuid()` default (requires `pgcrypto` extension).
+The database consists of the following tables with their relationships:
 
----
+### 2.1 Implemented Relationships (accounts app only)
 
-## DDD-5: Foreign Keys
+- **users** (1) ↔↘ **email_otps** (1-to-many) - One user can have multiple OTP records
+- **users** (1) ↔↘ **password_reset_tokens** (1-to-many) - One user can have multiple password reset tokens
 
-| FK Column | References | On Delete |
-|-----------|-----------|-----------|
-| ride_participants.ride_id | rides.id | CASCADE |
-| ride_participants.user_id | users.id | CASCADE |
-| ride_invitations.ride_id | rides.id | CASCADE |
-| ride_invitations.inviter_id | users.id | CASCADE |
-| ride_invitations.invitee_id | users.id | CASCADE |
-| location_updates.ride_id | rides.id | CASCADE |
-| location_updates.user_id | users.id | CASCADE |
-| ride_routes.ride_id | rides.id | CASCADE |
-| ride_alerts.ride_id | rides.id | CASCADE |
-| ride_alerts.user_id | users.id | CASCADE |
-| ride_alerts.resolved_by | users.id | SET NULL |
-| meeting_point_recommendations.ride_id | rides.id | CASCADE |
-| meeting_point_recommendations.alert_id | ride_alerts.id | CASCADE |
-| meeting_point_recommendations.approved_by | users.id | SET NULL |
-| ride_events.ride_id | rides.id | CASCADE |
-| ride_events.user_id | users.id | CASCADE |
-| emergency_reports.ride_id | rides.id | CASCADE |
-| emergency_reports.user_id | users.id | CASCADE |
-| emergency_reports.resolved_by | users.id | SET NULL |
-| device_tokens.user_id | users.id | CASCADE |
-| notifications.user_id | users.id | CASCADE |
-| notifications.ride_id | rides.id | CASCADE |
+### 2.2 Planned Relationships (all apps)
 
----
+- **users** ↔↘ **ride_participants** (one-to-many, per-ride role)
+- **rides** ↔↘ **ride_participants** (one-to-many)
+- **rides** ↔↘ **ride_invitations** (one-to-many)
+- **rides** ↔↘ **location_updates** (one-to-many, high volume)
+- **rides** ↔↘ **ride_routes** (one-to-one)
+- **rides** ↔↘ **ride_alerts** (one-to-many)
+- **rides** ↔↘ **meeting_point_recommendations** (one-to-many)
+- **rides** ↔↘ **ride_events** (one-to-many)
+- **rides** ↔↘ **emergency_reports** (one-to-many)
+- **users** ↔↘ **device_tokens** (one-to-many)
+- **users** ↔↘ **notifications** (one-to-many)
+- **ride_alerts** ↔↘ **meeting_point_recommendations** (many-to-one)
 
-## DDD-6: Unique Constraints
-
-| Table | Constraint | Columns |
-|-------|-----------|---------|
-| users | users_email_key | email |
-| ride_participants | ride_participants_ride_user_key | ride_id, user_id |
-| ride_invitations | ride_invitations_token_key | token |
-| device_tokens | device_tokens_token_key | token |
-| ride_routes | ride_routes_ride_id_key | ride_id |
+**Key Constraints (planned, only accounts app has actual constraints):**
+- All tables use `UUID` primary keys with `gen_random_uuid()` (requires `pgcrypto`)
+- `ride_participants` has UNIQUE constraint on `(ride_id, user_id)` - planned
+- `ride_invitations` has UNIQUE constraint on `token` - planned
+- `device_tokens` has UNIQUE constraint on `token` - planned
+- `ride_routes` has UNIQUE constraint on `ride_id` - planned
+- Cascading deletes on `rides` affects all dependent tables - planned
+- Check constraints on all enum-like columns - planned
 
 ---
 
-## DDD-7: Check Constraints
+## 3. Table Specification Summary
 
-| Table | Constraint | Condition |
-|-------|-----------|-----------|
-| rides | rides_status_check | status IN ('planned','active','completed','cancelled') |
-| rides | rides_start_lat_check | start_lat BETWEEN -90 AND 90 |
-| rides | rides_start_lng_check | start_lng BETWEEN -180 AND 180 |
-| rides | rides_dest_lat_check | dest_lat BETWEEN -90 AND 90 |
-| rides | rides_dest_lng_check | dest_lng BETWEEN -180 AND 180 |
-| ride_participants | rp_role_check | role IN ('leader','participant') |
-| ride_participants | rp_status_check | status IN ('joined','left') |
-| ride_invitations | ri_status_check | status IN ('pending','accepted','rejected','expired') |
-| ride_alerts | ra_type_check | type IN ('separation_warning','high_separation','regrouped','deviation','stationary') |
-| ride_alerts | ra_severity_check | severity IN ('warning','high','info') |
-| ride_alerts | ra_status_check | status IN ('active','resolved') |
-| ride_participants | rp_separation_status_check | separation_status IN ('normal','monitoring','separation_warning','high_separation','regrouped') |
-| meeting_point_recommendations | mpr_status_check | status IN ('pending','approved','rejected','expired') |
-| ride_events | re_type_check | type IN ('fuel','food','rest','breakdown','other') |
-| ride_events | re_status_check | status IN ('planned','completed','cancelled') |
-| emergency_reports | er_type_check | type IN ('breakdown','emergency') |
-| emergency_reports | er_severity_check | severity IN ('low','medium','high','critical') |
-| emergency_reports | er_status_check | status IN ('active','acknowledged','resolved','false_alarm') |
-| device_tokens | dt_platform_check | platform IN ('ios','android') |
+### 3.1 Implemented Tables (accounts app - ✅ Migrated)
 
----
+| # | Table | Key Columns | Purpose | Migration Status |
+|---|-------|-------------|---------|-----------------|
+| 1 | `accounts_user` | `id` (UUID), `email` (VARCHAR), `password_hash`, `is_active`, `email_verified`, `created_at`, `updated_at`, `phone`, `first_name`, `last_name` | User accounts | ✅ `python manage.py makemigrations accounts` + `migrate` |
+| 2 | `accounts_emailotp` | `id` (UUID), `user` (FK), `otp_hash` (CHAR, 128), `expires_at` (DATETIME), `is_verified` (BOOLEAN), `attempts` (INTEGER), `created_at` (DATETIME) | Email OTP verification | ✅ Created via migration |
+| 3 | `accounts_passwordresettoken` | `id` (UUID), `user` (FK), `token_hash` (CHAR, 128), `expires_at` (DATETIME), `is_used` (BOOLEAN), `created_at` (DATETIME) | Password reset token management | ✅ Created via migration |
 
-## DDD-8: Indexes
+### 3.2 Planned Tables (all other apps - ❌ No migrations)
 
-| Table | Index Name | Columns | Type |
-|-------|-----------|---------|------|
-| users | users_email_idx | email | UNIQUE B-tree |
-| users | users_created_at_idx | created_at | B-tree |
-| rides | rides_leader_id_idx | leader_id | B-tree |
-| rides | rides_status_idx | status | B-tree |
-| rides | rides_created_at_idx | created_at | B-tree |
-| ride_participants | rp_ride_id_idx | ride_id | B-tree |
-| ride_participants | rp_user_id_idx | user_id | B-tree |
-| ride_invitations | ri_ride_id_idx | ride_id | B-tree |
-| ride_invitations | ri_invitee_id_idx | invitee_id | B-tree |
-| ride_invitations | ri_expires_at_idx | expires_at | B-tree |
-| location_updates | lu_ride_user_time_idx | ride_id, user_id, recorded_at DESC | B-tree |
-| location_updates | lu_location_gist | location | GiST (spatial) |
-| ride_routes | rr_geometry_gist | geometry | GiST (spatial) |
-| ride_alerts | ra_ride_id_idx | ride_id | B-tree |
-| ride_alerts | ra_status_idx | status | B-tree |
-| meeting_point_recommendations | mpr_ride_id_idx | ride_id | B-tree |
-| meeting_point_recommendations | mpr_expires_at_idx | expires_at | B-tree |
-| ride_events | re_ride_id_idx | ride_id | B-tree |
-| emergency_reports | er_ride_id_idx | ride_id | B-tree |
-| device_tokens | dt_user_id_idx | user_id | B-tree |
-| notifications | n_user_id_idx | user_id | B-tree |
-| notifications | n_created_at_idx | created_at | B-tree |
+| # | Table | Key Columns | Purpose |
+|---|-------|-------------|---------|
+| 4 | `rides` | `id` (UUID), `leader_id` (FK), `status`, `departure_time`, `start_lat`, `start_lng`, `dest_lat`, `dest_lng`, `created_at` | Ride definitions |
+| 5 | `ride_participants` | `ride_id`, `user_id`, `role`, `status`, `separation_status`, `separation_timer_started_at` | Ride membership with separation tracking |
+| 6 | `ride_invitations` | `ride_id`, `inviter_id`, `invitee_id`, `token`, `status` | Invitation lifecycle |
+| 7 | `location_updates` | `ride_id`, `user_id`, `location` (geography), `accuracy`, `speed`, `heading`, `recorded_at` | GPS location history |
+| 8 | `ride_routes` | `ride_id`, `geometry` (geometry), `distance_m`, `duration_s` | Route polylines |
+| 9 | `ride_alerts` | `ride_id`, `user_id`, `type`, `message`, `status`, `resolved_by` | Monitoring alerts |
+| 10 | `meeting_point_recommendations` | `ride_id`, `alert_id`, `name`, `type`, `lat`, `lng`, `rank_score`, `max_eta_s`, `status` | Regrouping candidates |
+| 11 | `ride_events` | `ride_id`, `user_id`, `type`, `lat`, `lng`, `status` | Fuel/food/rest/breakdown events |
+| 12 | `emergency_reports` | `ride_id`, `user_id`, `type`, `severity`, `description`, `location_lat`, `location_lng`, `status` | Emergency/breakdown reports |
+| 13 | `device_tokens` | `user_id`, `token` (TEXT UNIQUE), `platform` (ios/android), `created_at`, `last_used_at` | Push notification tokens |
+| 14 | `notifications` | `user_id`, `ride_id`, `type`, `title`, `body`, `data` (JSONB), `read_at`, `created_at` | Notification history |
+| 15 | ... | ... | ... (modules 9-13) |
 
----
-
-## DDD-9: PostGIS Geography Fields
+### 3.3 PostGIS Spatial Fields
 
 | Table | Field | Type | SRID | Purpose |
 |-------|-------|------|------|---------|
-| location_updates | location | geography(Point) | 4326 | Participant GPS point |
-| ride_routes | geometry | geometry(LineString) | 4326 | Planned route polyline |
+| `location_updates` | `location` | `geography(Point, 4326)` | 4326 | Participant GPS point |
+| `ride_routes` | `geometry` | `geometry(LineString, 4326)` | 4326 | Planned route polyline |
 
----
-
-## DDD-10: Spatial Indexes
-
+**Spatial Indexes (planned, only accounts app has no spatial indexes):**
 - `lu_location_gist` on `location_updates.location` (GiST)
 - `rr_geometry_gist` on `ride_routes.geometry` (GiST)
 
----
+### 3.4 Data Retention Strategy
 
-## DDD-11: Normalization
-
-- **1NF:** Atomic values, no repeating groups
-- **2NF:** All non-key attributes depend on full primary key
-- **3NF:** No transitive dependencies
-- No denormalization for MVP; read models can be added later if performance requires
-
----
-
-## DDD-12: Data Retention Strategy
-
-| Data | Active Ride | Completed Ride | Deletion |
-|------|------------|----------------|----------|
-| Location updates | Latest per user per ride | 90 days | Scheduled job |
+| Data | Active Ride | Completed Ride | Deletion Method |
+|------|-------------|----------------|-----------------|
+| Location updates | Latest per user per ride | 90 days | Scheduled job / Django management command |
 | Ride metadata | — | Indefinite | Manual archive |
-| Alerts, events, emergencies | — | 90 days | Scheduled job |
-| Invitations | 24h expiry | — | Status update |
-| Device tokens | Until logout/revoke | — | On invalid token |
+| Alerts, events, emergencies | — | 90 days | Scheduled job / Django management command |
+| Invitations | 24h expiry | — | Status update (is_active flag) |
+| Device tokens | Until logout/revoke | — | On invalid token / manual cleanup |
+| User profiles | Indefinite | — | User-initiated account deletion after 30-day grace period |
 
----
+### 3.5 Django Model Mapping
 
-## DDD-13: Sample Records
+| Table | Django Model | GIS Field | Migration Status |
+|-------|-------------|-----------|-----------------|
+| `accounts_user` | `User` | — | ✅ Implemented |
+| `accounts_emailotp` | `EmailOTP` | — | ✅ Implemented |
+| `accounts_passwordresettoken` | `PasswordResetToken` | — | ✅ Implemented |
+| `rides` | `Ride` | — | ❌ Placeholder - no model |
+| `ride_participants` | `RideParticipant` | — | ❌ Placeholder - no model |
+| `ride_invitations` | `RideInvitation` | — | ❌ Placeholder - no model |
+| `location_updates` | `LocationUpdate` | `PointField(geography=True)` | ❌ Placeholder - no model |
+| `ride_routes` | `RideRoute` | `LineStringField` | ❌ Placeholder - no model |
+| `ride_alerts` | `RideAlert` | — | ❌ Placeholder - no model |
+| `meeting_point_recommendations` | `MeetingPointRecommendation` | — | ❌ Placeholder - no model |
+| `ride_events` | `RideEvent` | — | ❌ Placeholder - no model |
+| `emergency_reports` | `EmergencyReport` | — | ❌ Placeholder - no model |
+| `device_tokens` | `DeviceToken` | — | ❌ Placeholder - no model |
+| `notifications` | `Notification` | — | ❌ Placeholder - no model |
+
+**PostGIS setup (verified in settings.py):**
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS postgis;
+```
+
+### 3.6 Sample Data
 
 **users:**
 ```json
@@ -446,6 +148,7 @@ All tables use `UUID` primary key with `gen_random_uuid()` default (requires `pg
   "email_verified": true
 }
 ```
+✅ This data can be created via the accounts app API.
 
 **rides:**
 ```json
@@ -460,6 +163,7 @@ All tables use `UUID` primary key with `gen_random_uuid()` default (requires `pg
   "status": "planned"
 }
 ```
+❌ This table does not exist yet - no migrations have been created.
 
 **location_updates (PostGIS):**
 ```sql
@@ -471,6 +175,7 @@ VALUES (
   5.0, 12.5, NOW()
 );
 ```
+❌ This table does not exist yet.
 
 **ride_routes:**
 ```json
@@ -482,51 +187,177 @@ VALUES (
   "duration_s": 600
 }
 ```
+❌ This table does not exist yet.
 
-**ride_alerts:**
-```json
-{
-  "id": "990e8400-...",
-  "ride_id": "660e8400-...",
-  "user_id": "550e8400-...",
-  "type": "separation",
-  "message": "Alice has separated from the group by 500m",
-  "status": "active"
-}
+---
+
+## 4. Spatial Indexes
+
+**Planned indexes (not yet created):**
+| Index Name | Table | Field | Type | Purpose |
+|------------|-------|-------|------|---------|
+| `lu_location_gist` | `location_updates` | `location` | GiST | Fast geography point queries within distance |
+| `rr_geometry_gist` | `ride_routes` | `geometry` | GiST | Fast line string spatial queries |
+
+**To create after migrations:**
+```sql
+CREATE INDEX lu_location_gist ON location_updates USING GIST (location);
+CREATE INDEX rr_geometry_gist ON ride_routes USING GIST (geometry);
 ```
 
 ---
 
-## DDD-14: Django Model Mapping
+## 5. Database Migrations Status
 
-| Table | Django Model | GIS Field |
-|-------|-------------|-----------|
-| users | User | — |
-| rides | Ride | — |
-| ride_participants | RideParticipant | — |
-| ride_invitations | RideInvitation | — |
-| location_updates | LocationUpdate | PointField(geography=True) |
-| ride_routes | RideRoute | LineStringField |
-| ride_alerts | RideAlert | — |
-| meeting_point_recommendations | MeetingPointRecommendation | — |
-| ride_events | RideEvent | — |
-| emergency_reports | EmergencyReport | — |
-| device_tokens | DeviceToken | — |
-| notifications | Notification | — |
+### 5.1 Implemented Migrations
 
-PostGIS fields use `django.contrib.gis.db.models.fields.PointField(geography=True)` and `LineStringField`.
+The following migration files exist and have been applied:
+
+```
+accounts/
+  migrations/
+    0001_initial.py ✅ (creates User, EmailOTP, PasswordResetToken tables)
+
+other apps/
+  migrations/
+    __init__.py only (no migration files beyond the initial placeholder)
+```
+
+### 5.2 Missing Migrations
+
+All other apps have no migrations:
+- `rides/migrations/`: only `__init__.py` with placeholder comment
+- `participants/migrations/`: only `__init__.py` with placeholder comment
+- `invitations/migrations/`: only `__init__.py` with placeholder comment
+- `monitoring/migrations/`: only `__init__.py` with placeholder comment
+- `events/migrations/`: only `__init__.py` with placeholder comment
+- `alerts/migrations/`: only `__init__.py` with placeholder comment
+- `emergencies/migrations/`: only `__init__.py` with placeholder comment
+- `notifications/migrations/`: only `__init__.py` with placeholder comment
+- `history/migrations/`: only `__init__.py` with placeholder comment
+- `routes/migrations/`: only `__init__.py` with placeholder comment
+
+### 5.3 To Implement
+
+Run the following to generate and apply migrations for the remaining apps (once models are implemented):
+
+```bash
+# From the backend directory
+cd C:\Users\EVIN\Desktop\RydLink\backend
+python manage.py makemigrations rides participants invitations monitoring events alerts emergencies notifications history routes
+python manage.py migrate
+```
 
 ---
 
-## DDD-15: Migration Considerations
+## 6. Environment Configuration
 
-1. Enable `pgcrypto` extension: `CREATE EXTENSION IF NOT EXISTS pgcrypto;`
-2. Enable `postgis` extension: `CREATE EXTENSION IF NOT EXISTS postgis;`
-3. Initial migration creates all 12 tables
-4. Spatial indexes via `django.contrib.gis.db.models.indexes.GistIndex`
-5. Data retention via Django management command (cron/celery beat)
-6. No destructive migrations after production; use additive changes
+### 6.1 Database Connection
+
+**settings.py (verified):**
+```python
+DATABASES = {
+    "default": {
+        "ENGINE": "django.contrib.gis.db.backends.postgis",
+        "NAME": os.getenv("DB_NAME", "rydlink_db"),
+        "USER": os.getenv("DB_USER", "postgres"),
+        "PASSWORD": os.getenv("DB_PASSWORD", ""),
+        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+        "PORT": os.getenv("DB_PORT", "5432"),
+    }
+}
+```
+
+**⚠️ Verification needed:**
+- PostgreSQL server running and accessible
+- PostGIS extension enabled on the database
+- `pgcrypto` extension enabled on the database
+- Database `rydlink_db` exists (or the configured name)
+
+### 6.2 Environment Variables (.env)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_NAME` | `rydlink_db` | Database name |
+| `DB_USER` | `postgres` | Database user |
+| `DB_PASSWORD` | `` (empty) | Database password |
+| `DB_HOST` | `127.0.0.1` | Database host |
+| `DB_PORT` | `5432` | Database port |
+| `GDAL_LIBRARY_PATH` | `C:\Program Files\PostgreSQL\18\bin\libgdal-39.dll` | Windows GDAL library path |
+| `GEOS_LIBRARY_PATH` | `C:\Program Files\PostgreSQL\18\bin\libgeos_c.dll` | Windows GEOS library path |
+| `SEPARATION_WARNING_CONFIRMATION_S` | `60` | Separation warning confirmation in seconds |
+| `REDIS_HOST` | `127.0.0.1` | Redis host for channel layer |
+| `REDIS_PORT` | `6379` | Redis port for channel layer |
+| `JWT_ACCESS_TOKEN_LIFETIME` | `900` | Access token expiry in seconds (15 min) |
+| `JWT_REFRESH_TOKEN_LIFETIME` | `168` | Refresh token expiry in hours (7 days) |
+| `OSRM_BASE_URL` | `http://localhost:5000` | OSRM routing server URL |
+| `OVERPASS_BASE_URL` | `https://overpass-api.de/api/interpreter` | Overpass API URL |
+| `WS_BASE_URL` | `ws://localhost:8000/ws` | WebSocket base URL |
 
 ---
 
-**End of Detailed Database Design Document.**
+## 7. Setup and Migration Guide
+
+### 7.1 Initial Database Setup (verified)
+
+```bash
+# From the backend directory
+cd C:\Users\EVIN\Desktop\RydLink\backend
+
+# 1. Create the database
+createdb rydlink_db
+
+# 2. Enable extensions
+psql -d rydlink_db -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
+psql -d rydlink_db -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+
+# 3. Run Django migrations (accounts app only - verified)
+python manage.py makemigrations accounts
+python manage.py migrate
+
+# 4 Verify tables created
+python manage.py shell -c "
+from django.db import connection
+with connection.cursor() as cursor:
+    cursor.execute(\"SELECT table_name FROM information_schema.tables WHERE table_schema='public'\")
+    print([row[0] for row in cursor.fetchall()])
+"
+# Expected output: ['accounts_user', 'accounts_emailotp', 'accounts_passwordresettoken']
+```
+
+### 7.2 Adding New App Migrations (once models are implemented)
+
+```bash
+# Generate migrations for a new app
+python manage.py makemigrations rides
+
+# Apply migrations
+python manage.py migrate
+
+# Create initial schema for the app
+# (This will create the app's tables in the database)
+```
+
+---
+
+## 8. Quick Reference: Implemented vs Planned Tables
+
+| Table Name | Status | Notes |
+|------------|--------|-------|
+| `accounts_user` | ✅ Implemented | 3 migrations exist and have been run |
+| `accounts_emailotp` | ✅ Implemented | Part of accounts app migrations |
+| `accounts_passwordresettoken` | ✅ Implemented | Part of accounts app migrations |
+| `rides` | ❌ Not implemented | Placeholder comment in models.py |
+| `ride_participants` | ❌ Not implemented | Placeholder comment in models.py |
+| `ride_invitations` | ❌ Not implemented | Placeholder comment in models.py |
+| `location_updates` | ❌ Not implemented | No model; would use PostGIS geography |
+| `ride_routes` | ❌ Not implemented | No model; would use geometry LineString |
+| `ride_alerts` | ❌ Not implemented | No model |
+| `meeting_point_recommendations` | ❌ Not implemented | No model |
+| `ride_events` | ❌ Not implemented | No model |
+| `emergency_reports` | ❌ Not implemented | No model |
+| `device_tokens` | ❌ Not implemented | No model |
+| `notifications` | ❌ Not implemented | No model |
+
+---
+<small>Last updated: 2026-12-10. This documentation reflects the actual database implementation status verified against migration files and model definitions.</small>
