@@ -22,7 +22,7 @@ class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True)
     phone = serializers.CharField(max_length=20, required=False, allow_blank=True)
     password = serializers.CharField(
-        max_length=128, required=True, write_only=True, min_length=8
+        max_length=128, required=True, write_only=True, min_length=8, trim_whitespace=False
     )
 
     def validate_fullName(self, value):
@@ -33,7 +33,7 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         value = value.strip().lower()
-        if User.objects.filter(email=value).exists():
+        if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(
                 "This email is already registered."
             )
@@ -87,15 +87,17 @@ class LoginSerializer(serializers.Serializer):
     """
 
     email = serializers.EmailField(required=True)
-    password = serializers.CharField(required=True, write_only=True)
+    password = serializers.CharField(required=True, write_only=True, trim_whitespace=False)
 
     def validate(self, attrs):
         email = attrs.get("email", "").strip().lower()
         password = attrs.get("password", "")
 
-        try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
+        user = (
+            User.objects.filter(email=email).first()
+            or User.objects.filter(email__iexact=email).first()
+        )
+        if user is None:
             # Generic error to avoid revealing whether the email exists
             raise serializers.ValidationError(
                 "Incorrect email or password. Please try again."
@@ -275,7 +277,7 @@ class ResetPasswordSerializer(serializers.Serializer):
 
     token = serializers.CharField(required=True)
     password = serializers.CharField(
-        max_length=128, required=True, write_only=True, min_length=8
+        max_length=128, required=True, write_only=True, min_length=8, trim_whitespace=False
     )
 
     def validate_password(self, value):

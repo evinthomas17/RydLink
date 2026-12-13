@@ -41,3 +41,6 @@ android/
 # Logs
 *.log
 logs/
+
+# Android signing credentials
+credentials.json

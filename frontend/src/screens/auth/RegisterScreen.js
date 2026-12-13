@@ -226,6 +226,9 @@ export default function RegisterScreen({
   /* ---------- Clear Errors ---------- */
 
   const clearError = (key) => {
+    if (formError) {
+      setFormError('');
+    }
     if (errors[key]) {
       setErrors((e) => ({
         ...e,
@@ -294,7 +297,9 @@ export default function RegisterScreen({
     setLoading(true);
 
     try {
-      let ok = true;
+      if (typeof onRegister !== 'function') {
+        throw new Error('Registration service is unavailable. Please try again.');
+      }
 
       const data = {
         fullName: fullName.trim(),
@@ -303,16 +308,9 @@ export default function RegisterScreen({
         password,
       };
 
-      if (onRegister) {
-        ok = (await onRegister(data)) !== false;
-      } else {
-        // Temporary placeholder until backend integration
-        await new Promise((resolve) =>
-          setTimeout(resolve, 900)
-        );
-      }
+      const result = await onRegister(data);
 
-      if (!ok) {
+      if (!result) {
         throw new Error('Registration failed');
       }
 
@@ -322,6 +320,7 @@ export default function RegisterScreen({
         easing: Easing.in(Easing.quad),
         useNativeDriver: true,
       }).start(() => {
+        setLoading(false);
         navigation.navigate('EmailOTP', {
           email: email.trim(),
         });
@@ -329,7 +328,7 @@ export default function RegisterScreen({
 
     } catch (e) {
       setFormError(
-        'Could not create your account. This email may already be registered.'
+        e?.message || 'Could not create your account. Please try again.'
       );
 
       doShake();

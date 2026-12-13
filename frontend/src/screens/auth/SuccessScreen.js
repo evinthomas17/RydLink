@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   ScrollView,
   StyleSheet,
 } from 'react-native';
-import { colors } from '../style/SplashStyle';
+import { colors } from '../../style/SplashStyle';
 
 const SuccessScreen = ({ navigation }) => {
   const [leaving, setLeaving] = useState(false);
@@ -46,7 +46,7 @@ const SuccessScreen = ({ navigation }) => {
         <Pressable
           style={[styles.button, leaving && { opacity: 0 }]}
           onPress={onLeaveAnimationComplete}
-          disabled={!leaving}
+          disabled={leaving}
         >
           <Text style={styles.buttonText}>Continue</Text>
         </Pressable>

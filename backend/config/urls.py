@@ -4,6 +4,8 @@ from django.contrib import admin
 from django.urls import path, include
 from importlib import import_module
 
+from config.views import health_check
+
 try:
     spectacular_views = import_module("drf_spectacular.views")
 except ModuleNotFoundError:
@@ -16,6 +18,7 @@ except ModuleNotFoundError:
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("health/", health_check, name="health"),
     path("api/v1/", include("config.api_urls")),
 ]
 

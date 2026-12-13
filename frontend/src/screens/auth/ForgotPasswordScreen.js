@@ -27,6 +27,7 @@ export default function ForgotPasswordScreen({
   const [requestError, setRequestError] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedMessage, setSubmittedMessage] = useState('');
 
   const scrollRef = useRef(null);
   const emailRef = useRef(null);
@@ -137,15 +138,18 @@ export default function ForgotPasswordScreen({
     setLoading(true);
 
     try {
-      if (onForgotPassword) {
-        await onForgotPassword(email.trim());
-      } else {
-        // Temporary simulation until backend integration
-        await new Promise((resolve) =>
-          setTimeout(resolve, 1200)
+      if (typeof onForgotPassword !== 'function') {
+        throw new Error(
+          'Password recovery service is unavailable. Please try again.'
         );
       }
 
+      const result = await onForgotPassword(email.trim());
+
+      setSubmittedMessage(
+        result?.message ||
+          'If an account exists for this email, password reset instructions have been sent.'
+      );
       setSubmitted(true);
 
       // Show success content from the top
@@ -156,7 +160,7 @@ export default function ForgotPasswordScreen({
 
     } catch (e) {
       setRequestError(
-        'Unable to process your request. Please try again.'
+        e?.message || 'Unable to process your request. Please try again.'
       );
 
       doShake();
@@ -427,12 +431,7 @@ export default function ForgotPasswordScreen({
               </Text>
 
               <Text style={styles.successDescription}>
-                If an account exists for{' '}
-                <Text style={styles.emailHighlight}>
-                  {email.trim()}
-                </Text>
-                , password reset instructions will be sent
-                to that address.
+                {submittedMessage}
               </Text>
 
               <Pressable

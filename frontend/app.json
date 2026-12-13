@@ -1,7 +1,8 @@
-{
+﻿{
   "expo": {
     "name": "RydLink",
     "slug": "rydlink-mobile",
+    "scheme": "rydlink",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/RydLink-icon-padded.png",
@@ -32,12 +33,13 @@
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
-        "DETECT_SCREEN_CAPTURE"
+        "DETECT_SCREEN_CAPTURE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ],
       "package": "com.rydlink.app",
       "softwareKeyboardLayoutMode": "resize"
     },
-    
     "web": {
       "favicon": "./src/assets/images/RydLink-icon-padded.png"
     },
@@ -46,6 +48,12 @@
       "expo-task-manager",
       "expo-notifications",
       "@maplibre/maplibre-react-native"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e5fff516-a0c0-457c-b515-72c011d49fa3"
+      }
+    }
   }
 }
+

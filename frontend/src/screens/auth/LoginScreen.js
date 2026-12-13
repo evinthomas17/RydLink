@@ -181,31 +181,27 @@ export default function LoginScreen({ navigation, onLogin }) {
     setLoading(true);
 
     try {
-      let ok = true;
-
-      if (onLogin) {
-        ok =
-          (await onLogin({
-            email: email.trim(),
-            password,
-          })) !== false;
-      } else {
-        // Temporary placeholder until backend integration
-        await new Promise((resolve) =>
-          setTimeout(resolve, 900)
-        );
+      if (typeof onLogin !== 'function') {
+        throw new Error('Login service is unavailable. Please try again.');
       }
+
+      const ok =
+        (await onLogin({
+          email: email.trim(),
+          password,
+        })) === true;
 
       if (!ok) {
         throw new Error('invalid');
       }
 
-      // Navigate to success screen temporarily until Module 2 is implemented
       navigation.navigate('Success');
       setLoading(false);
     } catch (e) {
       setAuthError(
-        'Incorrect email or password. Please try again.'
+        e?.message === 'invalid'
+          ? 'Incorrect email or password. Please try again.'
+          : e?.message || 'Unable to log in. Please try again.'
       );
 
       doShake();
@@ -336,6 +332,10 @@ export default function LoginScreen({ navigation, onLogin }) {
               onChangeText={(t) => {
                 setEmail(t);
 
+                if (authError) {
+                  setAuthError('');
+                }
+
                 if (errors.email) {
                   setErrors((e) => ({
                     ...e,
@@ -364,6 +364,10 @@ export default function LoginScreen({ navigation, onLogin }) {
               value={password}
               onChangeText={(t) => {
                 setPassword(t);
+
+                if (authError) {
+                  setAuthError('');
+                }
 
                 if (errors.password) {
                   setErrors((e) => ({

@@ -38,7 +38,7 @@ export default function ResetPasswordScreen({
   route,
   onResetPassword,
 }) {
-  const resetToken = route.params?.resetToken;
+  const resetToken = route.params?.resetToken ?? route.params?.token ?? '';
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -50,6 +50,7 @@ export default function ResetPasswordScreen({
   const [requestError, setRequestError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
 
   // Refs
   const scrollRef = useRef(null);
@@ -64,6 +65,16 @@ export default function ResetPasswordScreen({
   const press = useRef(new Animated.Value(1)).current;
 
   const strength = getPasswordStrength(password);
+
+  // Reset form state when a new deep-link token arrives while already on this screen
+  useEffect(() => {
+    setPassword('');
+    setConfirmPassword('');
+    setErrors({});
+    setRequestError('');
+    setSuccess(false);
+    setSuccessMessage('');
+  }, [resetToken]);
 
   // Entrance animation
   useEffect(() => {
@@ -180,21 +191,36 @@ export default function ResetPasswordScreen({
       return;
     }
 
+    if (!String(resetToken).trim()) {
+      setRequestError(
+        'Missing or invalid password reset token. Please open the reset link from your email.'
+      );
+      doShake();
+      scrollRef.current?.scrollTo({
+        y: 0,
+        animated: true,
+      });
+      return;
+    }
+
     setLoading(true);
 
     try {
-      if (onResetPassword) {
-        await onResetPassword({
-          token: resetToken,
-          password,
-        });
-      } else {
-        // Temporary simulation until backend integration
-        await new Promise((resolve) =>
-          setTimeout(resolve, 1200)
+      if (typeof onResetPassword !== 'function') {
+        throw new Error(
+          'Password reset service is unavailable. Please try again.'
         );
       }
 
+      const result = await onResetPassword({
+        token: String(resetToken).trim(),
+        password,
+      });
+
+      setSuccessMessage(
+        result?.message ||
+          'Your RydLink account password has been updated. You can now log in using your new password.'
+      );
       setSuccess(true);
 
       scrollRef.current?.scrollTo({
@@ -204,7 +230,8 @@ export default function ResetPasswordScreen({
 
     } catch (e) {
       setRequestError(
-        'Unable to reset your password. Your recovery link may have expired or become invalid.'
+        e?.message ||
+          'Unable to reset your password. Your recovery link may have expired or become invalid.'
       );
 
       doShake();
@@ -575,8 +602,7 @@ export default function ResetPasswordScreen({
               </Text>
 
               <Text style={styles.successDescription}>
-                Your RydLink account password has been updated.
-                You can now log in using your new password.
+                {successMessage}
               </Text>
 
               <Pressable

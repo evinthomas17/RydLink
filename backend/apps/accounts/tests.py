@@ -1,9 +1,16 @@
 """Tests for Module 1 authentication backend."""
 
+import hashlib
+import re
+import smtplib
 from datetime import timedelta
-from django.utils import timezone
-from django.test import TestCase, override_settings
+from unittest.mock import patch
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -23,6 +30,8 @@ class UserModelTest(TestCase):
         )
         self.assertEqual(user.email, "test@example.com")
         self.assertTrue(user.check_password("SecurePass123"))
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
         self.assertFalse(user.email_verified)
         self.assertTrue(user.is_active)
         self.assertEqual(user.get_full_name(), "John Doe")
@@ -53,7 +62,38 @@ class UserModelTest(TestCase):
         )
         self.assertTrue(admin.is_staff)
         self.assertTrue(admin.is_superuser)
+        self.assertTrue(admin.is_active)
         self.assertTrue(admin.email_verified)
+
+    def test_superuser_django_admin_access(self):
+        User.objects.create_superuser(
+            email="admin@example.com",
+            password="AdminPass123",
+        )
+        client = Client()
+        login_response = client.post(
+            "/admin/login/",
+            {"username": "admin@example.com", "password": "AdminPass123", "next": "/admin/"},
+        )
+        self.assertEqual(login_response.status_code, 302)
+        admin_response = client.get("/admin/")
+        self.assertEqual(admin_response.status_code, 200)
+
+    def test_regular_user_denied_django_admin_access(self):
+        User.objects.create_user(
+            email="regular@example.com",
+            password="UserPass123",
+            email_verified=True,
+        )
+        client = Client()
+        login_response = client.post(
+            "/admin/login/",
+            {"username": "regular@example.com", "password": "UserPass123", "next": "/admin/"},
+        )
+        self.assertEqual(login_response.status_code, 200)
+        admin_response = client.get("/admin/")
+        self.assertEqual(admin_response.status_code, 302)
+        self.assertIn("/admin/login/", admin_response.url)
 
     def test_password_is_hashed(self):
         user = User.objects.create_user(
@@ -192,6 +232,38 @@ class RegistrationViewTest(TestCase):
         self.assertEqual(response.data["user"]["email"], "john@example.com")
         self.assertFalse(response.data["user"]["email_verified"])
         self.assertIn("message", response.data)
+        self.assertEqual(mail.outbox[-1].to, ["john@example.com"])
+        otp_values = re.findall(r"(?<!\d)\d{6}(?!\d)", mail.outbox[-1].body)
+        self.assertEqual(len(otp_values), 1)
+        otp_record = EmailOTP.objects.get(user__email="john@example.com")
+        self.assertEqual(
+            otp_record.otp_hash,
+            hashlib.sha256(otp_values[0].encode("utf-8")).hexdigest(),
+        )
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+        EMAIL_HOST="smtp.gmail.com",
+        EMAIL_HOST_USER="",
+        EMAIL_HOST_PASSWORD="",
+        EMAIL_USE_TLS=True,
+        EMAIL_USE_SSL=False,
+    )
+    def test_registration_reports_missing_smtp_configuration(self):
+        response = self.client.post(self.url, self.valid_payload, format="json")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("EMAIL_HOST_USER", response.data["errors"]["email"])
+        self.assertNotIn("otp", response.data)
+
+    @patch(
+        "apps.accounts.views.send_otp_email",
+        side_effect=smtplib.SMTPAuthenticationError(535, b"authentication failed"),
+    )
+    def test_registration_reports_smtp_failure(self, send_otp_email):
+        response = self.client.post(self.url, self.valid_payload, format="json")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("could not be sent", response.data["errors"]["email"])
+        self.assertNotIn("authentication failed", str(response.data))
 
     def test_duplicate_email_rejected(self):
         User.objects.create_user(
@@ -304,6 +376,49 @@ class VerifyEmailViewTest(TestCase):
         self.assertTrue(self.user.email_verified)
 
 
+class ResendOTPViewTest(TestCase):
+    """Tests for the resend verification OTP endpoint."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.url = reverse("resend-otp")
+        self.user = User.objects.create_user(
+            email="resend@example.com",
+            password="SecurePass123",
+            email_verified=False,
+        )
+        self.previous_otp = EmailOTP.objects.create(
+            user=self.user,
+            otp_hash="previous-hash",
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        EmailOTP.objects.filter(pk=self.previous_otp.pk).update(
+            created_at=timezone.now() - timedelta(seconds=61)
+        )
+
+    def test_resend_sends_email_to_registered_address(self):
+        response = self.client.post(
+            self.url, {"email": self.user.email}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mail.outbox[-1].to, [self.user.email])
+        self.assertEqual(
+            EmailOTP.objects.filter(user=self.user, is_verified=False).count(),
+            1,
+        )
+
+    @patch(
+        "apps.accounts.views.send_otp_email",
+        side_effect=smtplib.SMTPException("SMTP unavailable"),
+    )
+    def test_resend_reports_smtp_failure(self, send_otp_email):
+        response = self.client.post(
+            self.url, {"email": self.user.email}, format="json"
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("could not be sent", response.data["errors"]["email"])
+
+
 class LoginViewTest(TestCase):
     """Tests for the login endpoint."""
 
@@ -334,6 +449,86 @@ class LoginViewTest(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
+
+    def test_password_whitespace_is_not_trimmed_on_login(self):
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": "SecurePass123 "},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
+
+    def test_case_insensitive_email_login(self):
+        User.objects.create_user(
+            email="MixedCase@Example.COM",
+            password="SecurePass123",
+            email_verified=True,
+        )
+        response = self.client.post(
+            self.url,
+            {"email": "mixedcase@example.com", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+
+    def test_login_response_does_not_expose_password(self):
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("password", response.data["user"])
+        self.assertNotIn("password", response.data)
+
+    def test_incorrect_email_is_rejected(self):
+        for password in ("SecurePass123", "WrongPass123"):
+            with self.subTest(password_valid=password == "SecurePass123"):
+                response = self.client.post(
+                    self.url,
+                    {"email": "unknown@example.com", "password": password},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 401)
+                self.assertNotIn("access", response.data)
+                self.assertNotIn("refresh", response.data)
+
+    def test_empty_email_is_rejected(self):
+        response = self.client.post(
+            self.url,
+            {"email": "", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("email", response.data["errors"])
+
+    def test_empty_password_is_rejected(self):
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": ""},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("password", response.data["errors"])
+
+    def test_inactive_user_cannot_login(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
 
     def test_unverified_user_cannot_login(self):
         unverified = User.objects.create_user(
@@ -347,6 +542,8 @@ class LoginViewTest(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
 
     def test_nonexistent_email_generic_error(self):
         # Should not reveal whether the email exists
@@ -356,6 +553,84 @@ class LoginViewTest(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_successful_login_token_authorizes_protected_profile(self):
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {response.data['access']}"
+        )
+        profile_response = self.client.get(reverse("profile"), format="json")
+        self.assertEqual(profile_response.status_code, 200)
+        self.assertEqual(
+            profile_response.data["user"]["email"], "login@example.com"
+        )
+
+    def test_failed_login_cannot_access_protected_profile(self):
+        response = self.client.post(
+            self.url,
+            {"email": "login@example.com", "password": "WrongPass123"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
+
+        profile_response = self.client.get(reverse("profile"), format="json")
+        self.assertEqual(profile_response.status_code, 401)
+
+    @override_settings(
+        REST_FRAMEWORK={
+            "DEFAULT_AUTHENTICATION_CLASSES": (
+                "rest_framework_simplejwt.authentication.JWTAuthentication",
+            ),
+            "DEFAULT_PERMISSION_CLASSES": (
+                "rest_framework.permissions.IsAuthenticated",
+            ),
+            "DEFAULT_THROTTLE_CLASSES": [],
+            "DEFAULT_THROTTLE_RATES": {
+                "login": "5/hour",
+            },
+        }
+    )
+    def test_login_rate_limiting_enforced_at_five_attempts(self):
+        cache.clear()
+        try:
+            for attempt in range(5):
+                response = self.client.post(
+                    self.url,
+                    {"email": "login@example.com", "password": "WrongPass123"},
+                    format="json",
+                )
+                self.assertEqual(
+                    response.status_code,
+                    401,
+                    f"Attempt {attempt + 1} should return 401 before throttle limit.",
+                )
+
+            throttled = self.client.post(
+                self.url,
+                {"email": "login@example.com", "password": "SecurePass123"},
+                format="json",
+            )
+            self.assertEqual(throttled.status_code, 429)
+            self.assertNotIn("access", throttled.data)
+            self.assertNotIn("refresh", throttled.data)
+
+            # Verify other auth endpoints are not affected by the login throttle scope
+            forgot_response = self.client.post(
+                reverse("forgot-password"),
+                {"email": "login@example.com"},
+                format="json",
+            )
+            self.assertEqual(forgot_response.status_code, 200)
+        finally:
+            cache.clear()
 
 
 class TokenRefreshViewTest(TestCase):
@@ -431,6 +706,53 @@ class ForgotPasswordViewTest(TestCase):
         token = PasswordResetToken.objects.get(user=self.user)
         # Token hash should be SHA-256 (64 hex chars)
         self.assertEqual(len(token.token_hash), 64)
+
+    def test_forgot_password_email_contains_deep_link_and_resets_password(self):
+        response = self.client.post(
+            self.url,
+            {"email": "forgot@example.com"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mail.outbox[-1].to, ["forgot@example.com"])
+
+        match = re.search(
+            r"rydlink://reset-password\?token=([^\s<\"']+)",
+            mail.outbox[-1].body,
+        )
+        self.assertIsNotNone(match)
+        plain_token = match.group(1)
+
+        reset_response = self.client.post(
+            reverse("reset-password"),
+            {"token": plain_token, "password": "NewSecurePass123"},
+            format="json",
+        )
+        self.assertEqual(reset_response.status_code, 200)
+
+        # New password works for login; old password fails
+        new_login = self.client.post(
+            reverse("login"),
+            {"email": "forgot@example.com", "password": "NewSecurePass123"},
+            format="json",
+        )
+        self.assertEqual(new_login.status_code, 200)
+        self.assertIn("access", new_login.data)
+
+        old_login = self.client.post(
+            reverse("login"),
+            {"email": "forgot@example.com", "password": "SecurePass123"},
+            format="json",
+        )
+        self.assertEqual(old_login.status_code, 401)
+
+        # Token cannot be reused
+        reuse_response = self.client.post(
+            reverse("reset-password"),
+            {"token": plain_token, "password": "AnotherPass123"},
+            format="json",
+        )
+        self.assertEqual(reuse_response.status_code, 400)
 
 
 class ResetPasswordViewTest(TestCase):
@@ -632,3 +954,129 @@ class LogoutViewTest(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+class AccountsAdminTest(TestCase):
+    """Tests for Django Admin registration of accounts models."""
+
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            email="admin@example.com",
+            password="AdminPass123!",
+            first_name="Admin",
+            last_name="User",
+        )
+        self.regular_user = User.objects.create_user(
+            email="rider@example.com",
+            password="RiderPass123!",
+            first_name="Rider",
+            last_name="One",
+            email_verified=True,
+        )
+        self.otp = EmailOTP.objects.create(
+            user=self.regular_user,
+            otp_hash=hashlib.sha256(b"123456").hexdigest(),
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        self.reset_token = PasswordResetToken.objects.create(
+            user=self.regular_user,
+            token_hash=hashlib.sha256(b"secret-reset-token").hexdigest(),
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.client = Client()
+        self.client.force_login(self.admin_user)
+
+    def test_admin_index_lists_accounts_models(self):
+        response = self.client.get("/admin/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("/admin/accounts/user/", content)
+        self.assertIn("/admin/accounts/emailotp/", content)
+        self.assertIn("/admin/accounts/passwordresettoken/", content)
+
+    def test_user_admin_changelist_search_filter_and_password_protection(self):
+        changelist = self.client.get("/admin/accounts/user/")
+        self.assertEqual(changelist.status_code, 200)
+        self.assertIn(b"rider@example.com", changelist.content)
+
+        search_resp = self.client.get("/admin/accounts/user/", {"q": "rider@example.com"})
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertIn(b"rider@example.com", search_resp.content)
+        self.assertNotIn(b"admin@example.com", search_resp.content)
+
+        filter_resp = self.client.get("/admin/accounts/user/", {"is_staff__exact": "1"})
+        self.assertEqual(filter_resp.status_code, 200)
+        self.assertIn(b"admin@example.com", filter_resp.content)
+        self.assertNotIn(b"rider@example.com", filter_resp.content)
+
+        change_resp = self.client.get(f"/admin/accounts/user/{self.regular_user.id}/change/")
+        self.assertEqual(change_resp.status_code, 200)
+        self.assertNotIn(b"RiderPass123!", change_resp.content)
+
+    def test_user_admin_add_hashes_password(self):
+        add_get = self.client.get("/admin/accounts/user/add/")
+        self.assertEqual(add_get.status_code, 200)
+
+        add_post = self.client.post(
+            "/admin/accounts/user/add/",
+            {
+                "email": "created.via.admin@example.com",
+                "first_name": "Created",
+                "last_name": "Admin",
+                "phone": "1234567890",
+                "password1": "StrongAdminPass123!",
+                "password2": "StrongAdminPass123!",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(add_post.status_code, 302)
+        created = User.objects.get(email="created.via.admin@example.com")
+        self.assertNotEqual(created.password, "StrongAdminPass123!")
+        self.assertTrue(created.check_password("StrongAdminPass123!"))
+        self.assertFalse(created.is_staff)
+
+    def test_email_otp_admin_changelist_search_filter_and_protection(self):
+        changelist = self.client.get("/admin/accounts/emailotp/")
+        self.assertEqual(changelist.status_code, 200)
+        self.assertIn(b"rider@example.com", changelist.content)
+
+        search_resp = self.client.get("/admin/accounts/emailotp/", {"q": "rider@example.com"})
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertIn(b"rider@example.com", search_resp.content)
+
+        filter_resp = self.client.get("/admin/accounts/emailotp/", {"is_verified__exact": "1"})
+        self.assertEqual(filter_resp.status_code, 200)
+        self.assertNotIn(b"rider@example.com", filter_resp.content)
+
+        change_resp = self.client.get(f"/admin/accounts/emailotp/{self.otp.id}/change/")
+        self.assertEqual(change_resp.status_code, 200)
+        self.assertNotIn(self.otp.otp_hash.encode("utf-8"), change_resp.content)
+
+        add_resp = self.client.get("/admin/accounts/emailotp/add/")
+        self.assertEqual(add_resp.status_code, 403)
+
+    def test_password_reset_token_admin_changelist_search_filter_and_protection(self):
+        changelist = self.client.get("/admin/accounts/passwordresettoken/")
+        self.assertEqual(changelist.status_code, 200)
+        self.assertIn(b"rider@example.com", changelist.content)
+
+        search_resp = self.client.get(
+            "/admin/accounts/passwordresettoken/", {"q": "rider@example.com"}
+        )
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertIn(b"rider@example.com", search_resp.content)
+
+        filter_resp = self.client.get(
+            "/admin/accounts/passwordresettoken/", {"is_used__exact": "1"}
+        )
+        self.assertEqual(filter_resp.status_code, 200)
+        self.assertNotIn(b"rider@example.com", filter_resp.content)
+
+        change_resp = self.client.get(
+            f"/admin/accounts/passwordresettoken/{self.reset_token.id}/change/"
+        )
+        self.assertEqual(change_resp.status_code, 200)
+        self.assertNotIn(self.reset_token.token_hash.encode("utf-8"), change_resp.content)
+
+        add_resp = self.client.get("/admin/accounts/passwordresettoken/add/")
+        self.assertEqual(add_resp.status_code, 403)

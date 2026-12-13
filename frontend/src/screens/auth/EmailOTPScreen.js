@@ -23,13 +23,20 @@ const formatTime = (totalSeconds) => {
   return `${minutes}:${seconds}`;
 };
 
-export default function EmailOTPScreen({ navigation, route }) {
+export default function EmailOTPScreen({
+  navigation,
+  route,
+  onVerifyOtp,
+  onResendOtp,
+}) {
   const email = route.params?.email || '';
 
   const [otp, setOtp] = useState('');
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
   const [verified, setVerified] = useState(false);
   // The first code was just sent when this screen opens, so the timer starts running now.
   // Use useState(0) instead if you want "Resend OTP" to be available immediately.
@@ -90,6 +97,7 @@ export default function EmailOTPScreen({ navigation, route }) {
     }
 
     setError('');
+    setStatusMessage('');
     setVerified(false);
   };
 
@@ -102,7 +110,14 @@ export default function EmailOTPScreen({ navigation, route }) {
   };
 
   // Verify OTP
-  const verifyOtp = () => {
+  const verifyOtp = async () => {
+    if (loading || resending || verified) return;
+
+    if (!email.trim()) {
+      setError('Email address is missing. Please register or try again.');
+      return;
+    }
+
     if (otp.length !== 6) {
       setError('Please enter a 6-digit OTP.');
       return;
@@ -110,28 +125,66 @@ export default function EmailOTPScreen({ navigation, route }) {
 
     setLoading(true);
     setError('');
+    setStatusMessage('');
 
-    // Temporary verification simulation.
-    // Connect your backend OTP verification API here.
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      if (typeof onVerifyOtp !== 'function') {
+        throw new Error('Verification service is unavailable. Please try again.');
+      }
+
+      const result = await onVerifyOtp({
+        email: email.trim(),
+        otp,
+      });
+
+      if (!result) {
+        throw new Error('Unable to verify OTP. Please try again.');
+      }
+
       setVerified(true);
-    }, 1200);
+    } catch (e) {
+      setError(e?.message || 'Unable to verify OTP. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Resend OTP
-  const resendOtp = () => {
-    if (!canResend || loading) return;
+  const resendOtp = async () => {
+    if (!canResend || loading || resending || verified) return;
 
-    setOtp('');
+    if (!email.trim()) {
+      setError('Email address is missing. Please register or try again.');
+      return;
+    }
+
+    setResending(true);
     setError('');
-    setVerified(false);
-    setFocusedIndex(0);
-    setResendSeconds(RESEND_SECONDS);
+    setStatusMessage('');
 
-    otpRefs.current[0]?.focus();
+    try {
+      if (typeof onResendOtp !== 'function') {
+        throw new Error('Verification service is unavailable. Please try again.');
+      }
 
-    // Connect your backend OTP resend API here.
+      const result = await onResendOtp({
+        email: email.trim(),
+      });
+
+      setOtp('');
+      setVerified(false);
+      setFocusedIndex(0);
+      setResendSeconds(RESEND_SECONDS);
+      setStatusMessage(
+        result?.message ||
+          'A new verification code has been sent to your email address.'
+      );
+      otpRefs.current[0]?.focus();
+    } catch (e) {
+      setError(e?.message || 'Unable to resend OTP. Please try again.');
+    } finally {
+      setResending(false);
+    }
   };
 
   return (
@@ -233,6 +286,13 @@ export default function EmailOTPScreen({ navigation, route }) {
             ))}
           </View>
 
+          {/* Status Message */}
+          {!!statusMessage && (
+            <Text style={styles.subtitle}>
+              {statusMessage}
+            </Text>
+          )}
+
           {/* Error Message */}
           {!!error && (
             <View style={styles.errorBanner}>
@@ -249,12 +309,14 @@ export default function EmailOTPScreen({ navigation, route }) {
                 onPress={resendOtp}
                 style={[
                   styles.resendButton,
-                  !canResend && styles.disabledButton,
+                  (!canResend || resending) && styles.disabledButton,
                 ]}
-                disabled={!canResend || loading}
+                disabled={!canResend || loading || resending}
               >
                 <Text style={styles.resendText}>
-                  {canResend
+                  {resending
+                    ? 'Sending...'
+                    : canResend
                     ? 'Resend OTP'
                     : `Resend in ${formatTime(resendSeconds)}`}
                 </Text>
@@ -263,7 +325,7 @@ export default function EmailOTPScreen({ navigation, route }) {
               <Pressable
                 onPress={verifyOtp}
                 style={styles.verifyButton}
-                disabled={loading}
+                disabled={loading || resending}
               >
                 {loading ? (
                   <ActivityIndicator
